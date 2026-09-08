@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="MassTransit.RabbitMQ" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ofertownia.Applications\Ofertownia.Applications.csproj" />
+    <ProjectReference Include="..\Ofertownia.Applications.Database\Ofertownia.Applications.Database.csproj" />
+    <ProjectReference Include="..\Ofertownia.Applications.Contracts\Ofertownia.Applications.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
