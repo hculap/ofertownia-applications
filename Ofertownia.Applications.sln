@@ -13,6 +13,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ofertownia.Applications.Con
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ofertownia.Applications.Database", "src\Ofertownia.Applications.Database\Ofertownia.Applications.Database.csproj", "{009ECF01-06A3-4B92-8B9F-371C68565A68}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ofertownia.Applications.ApiTests", "tests\Ofertownia.Applications.ApiTests\Ofertownia.Applications.ApiTests.csproj", "{3D07E183-BEA8-4CC0-8421-B7838792A608}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -71,6 +75,18 @@ Global
 		{009ECF01-06A3-4B92-8B9F-371C68565A68}.Release|x64.Build.0 = Release|Any CPU
 		{009ECF01-06A3-4B92-8B9F-371C68565A68}.Release|x86.ActiveCfg = Release|Any CPU
 		{009ECF01-06A3-4B92-8B9F-371C68565A68}.Release|x86.Build.0 = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|x64.Build.0 = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Debug|x86.Build.0 = Debug|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|x64.ActiveCfg = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|x64.Build.0 = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|x86.ActiveCfg = Release|Any CPU
+		{3D07E183-BEA8-4CC0-8421-B7838792A608}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -80,5 +96,6 @@ Global
 		{72D2D030-BB5B-4EFB-9FD5-50E9E630C540} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{E670052B-2B8D-45D0-93E1-159D8B11CF31} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{009ECF01-06A3-4B92-8B9F-371C68565A68} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{3D07E183-BEA8-4CC0-8421-B7838792A608} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
