@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using Ofertownia.Applications.Contracts;
 
 namespace Ofertownia.Applications.ApiTests.Clients;
 
@@ -36,6 +37,9 @@ public sealed class ApplicationsApiClient
         _demoHeaders = demoHeaders;
     }
 
+    public ApplicationsApiClient AsCandidate(int candidateId) =>
+        new(_http, new Dictionary<string, string> { [CandidateIdHeader] = Format(candidateId) });
+
     public ApplicationsApiClient WithDemoHeaders(params (string Name, string Value)[] headers) =>
         new(_http, headers.ToDictionary(header => header.Name, header => header.Value));
 
@@ -44,6 +48,9 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> GetAsync(string uri) => SendAsync(HttpMethod.Get, uri);
 
     public Task<HttpResponseMessage> GetHealthAsync() => SendAsync(HttpMethod.Get, "/health");
+
+    public Task<HttpResponseMessage> RecordFormViewAsync(int offerId, string? source) =>
+        SendAsync(HttpMethod.Post, $"/offers/{offerId}/form-views", new FormViewRequest { Source = source });
 
     private Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, object? body = null)
     {
