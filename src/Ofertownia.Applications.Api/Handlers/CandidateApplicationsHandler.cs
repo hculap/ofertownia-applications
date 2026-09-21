@@ -1,0 +1,46 @@
+using Ofertownia.Applications.Api.Http;
+using Ofertownia.Applications.Contracts;
+using Ofertownia.Applications.Offers;
+
+namespace Ofertownia.Applications.Api.Handlers;
+
+public sealed class CandidateApplicationsHandler(
+    ApplicationsRepository applications,
+    OffersClient offers,
+    TimeProvider time,
+    ILogger<CandidateApplicationsHandler> logger)
+{
+    public async Task<IResult> SubmitAsync(
+        DemoCandidate candidate, ApplicationRequest request, CancellationToken cancellationToken)
+    {
+        if (!ApplicationValidator.TryValidate(request, out var application, out var errors))
+        {
+            return ApiProblems.Validation(errors);
+        }
+
+        var offer = await offers.GetOfferAsync(application.OfferId, cancellationToken);
+        if (offer is null)
+        {
+            return ApiProblems.NotFound("Nie znaleziono ogłoszenia.");
+        }
+
+        if (!offer.AcceptsApplications)
+        {
+            return ApiProblems.Conflict("Ogłoszenie nie przyjmuje już aplikacji.");
+        }
+
+        var row = await applications.InsertAsync(
+            candidate.CandidateId, offer.EmployerId, application, time.GetUtcNow(), cancellationToken);
+
+        logger.LogInformation(
+            "Application {ApplicationId} submitted by candidate {CandidateId} for offer {OfferId} of employer {EmployerId}",
+            row.Id, row.CandidateId, row.OfferId, row.EmployerId);
+        return TypedResults.Created((string?)null, new SubmittedApplication
+        {
+            Id = row.Id,
+            OfferId = row.OfferId,
+            Stage = row.Stage,
+            SubmittedAt = row.SubmittedAt,
+        });
+    }
+}

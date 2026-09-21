@@ -15,7 +15,9 @@ public abstract class ApiTestBase
 {
     protected ApiFactory Factory { get; private set; } = null!;
     protected ApplicationsApiClient Api { get; private set; } = null!;
+    protected ApplicationSteps Applications { get; private set; } = null!;
     protected FormViewSteps FormViews { get; private set; } = null!;
+    protected FakeOffersApi OffersApi { get; private set; } = null!;
     protected FakeTimeProvider Time => Factory.Time;
     protected NpgsqlDataSource Database => Factory.Services.GetRequiredService<NpgsqlDataSource>();
 
@@ -24,7 +26,9 @@ public abstract class ApiTestBase
     {
         Factory = new ApiFactory();
         Api = new ApplicationsApiClient(Factory.CreateClient());
+        Applications = new ApplicationSteps(Database, Time);
         FormViews = new FormViewSteps(Database);
+        OffersApi = new FakeOffersApi(Factory.OffersHttp);
         await TruncateAllTablesAsync();
     }
 

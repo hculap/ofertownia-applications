@@ -52,6 +52,9 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> RecordFormViewAsync(int offerId, string? source) =>
         SendAsync(HttpMethod.Post, $"/offers/{offerId}/form-views", new FormViewRequest { Source = source });
 
+    public Task<HttpResponseMessage> SubmitApplicationAsync(ApplicationRequest request) =>
+        SendAsync(HttpMethod.Post, "/applications", request);
+
     private Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, object? body = null)
     {
         var request = new HttpRequestMessage(method, uri);

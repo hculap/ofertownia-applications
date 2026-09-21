@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Ofertownia.Applications.Offers;
 
 namespace Ofertownia.Applications.ApiTests.Infrastructure;
 
@@ -12,15 +13,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakeTimeProvider Time { get; } = new(StartTime);
 
+    public StubHttpHandler OffersHttp { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Database", PostgresContainer.ConnectionString);
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.UseSetting("Services:Offers", "http://offers.test");
 
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
+            services.AddHttpClient<OffersClient>().ConfigurePrimaryHttpMessageHandler(() => OffersHttp);
         });
     }
 }

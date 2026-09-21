@@ -5,8 +5,10 @@ using Npgsql;
 using Ofertownia.Applications.Api.Endpoints;
 using Ofertownia.Applications.Api.Handlers;
 using Ofertownia.Applications.Api.Http;
+using Ofertownia.Applications;
 using Ofertownia.Applications.Database;
 using Ofertownia.Applications.FormViews;
+using Ofertownia.Applications.Offers;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -24,10 +26,19 @@ builder.Services.AddSingleton(sp =>
     NpgsqlDataSource.Create(sp.GetRequiredService<IConfiguration>().GetDatabaseConnectionString()));
 builder.Services.AddDatabaseMigrations();
 
+builder.Services.AddHttpClient<OffersClient>((sp, client) =>
+{
+    client.BaseAddress = new Uri(sp.GetRequiredService<IConfiguration>()["Services:Offers"]
+        ?? throw new InvalidOperationException("Services:Offers is not configured."));
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
+builder.Services.AddSingleton<ApplicationsRepository>();
 builder.Services.AddSingleton<FormViewsRepository>();
 
 builder.Services.AddScoped<HealthHandler>();
 builder.Services.AddScoped<FormViewsHandler>();
+builder.Services.AddScoped<CandidateApplicationsHandler>();
 
 var app = builder.Build();
 
@@ -38,6 +49,7 @@ app.Services.MigrateDatabase();
 
 app.MapHealthEndpoints();
 app.MapFormViewsEndpoints();
+app.MapCandidateApplicationsEndpoints();
 
 app.Run();
 
