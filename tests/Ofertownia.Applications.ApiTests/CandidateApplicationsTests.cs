@@ -3,6 +3,7 @@ using Ofertownia.Applications.ApiTests.Clients;
 using Ofertownia.Applications.ApiTests.Infrastructure;
 using Ofertownia.Applications.ApiTests.Steps;
 using Ofertownia.Applications.Contracts;
+using Ofertownia.Events;
 
 namespace Ofertownia.Applications.ApiTests;
 
@@ -37,6 +38,27 @@ public sealed class CandidateApplicationsTests : ApiTestBase
             SubmittedAt = Time.GetUtcNow(),
             ViewedAt = null,
             UpdatedAt = Time.GetUtcNow(),
+        }));
+    }
+
+    [Test]
+    public async Task Submit_publishes_ApplicationSubmitted_with_employer_of_offer()
+    {
+        OffersApi.GivenOffer(101, employerId: 3);
+
+        await Api.AsCandidate(2005).SubmitApplicationAsync(ValidRequest());
+
+        Assert.That(PublishedSubmittedEvents(), Is.EqualTo(new[]
+        {
+            new ApplicationSubmitted
+            {
+                ApplicationId = 50001,
+                CandidateId = 2005,
+                OfferId = 101,
+                EmployerId = 3,
+                Source = "search",
+                SubmittedAt = Time.GetUtcNow(),
+            },
         }));
     }
 
@@ -113,6 +135,7 @@ public sealed class CandidateApplicationsTests : ApiTestBase
         Assert.That(problem.Title, Is.EqualTo("Konflikt"));
         Assert.That(problem.Detail, Is.EqualTo("Ogłoszenie nie przyjmuje już aplikacji."));
         Assert.That(await Applications.FindAsync(50001), Is.Null);
+        Assert.That(await Harness.Published.Any<ApplicationSubmitted>(), Is.False);
     }
 
     [Test]
@@ -124,6 +147,9 @@ public sealed class CandidateApplicationsTests : ApiTestBase
         var problem = await response.ReadProblemAsync();
         Assert.That(problem.Title, Is.EqualTo("Brak użytkownika demo"));
     }
+
+    private List<ApplicationSubmitted> PublishedSubmittedEvents() =>
+        Harness.Published.Select<ApplicationSubmitted>().Select(message => message.Context.Message).ToList();
 
     private static ApplicationRequest ValidRequest() => new()
     {

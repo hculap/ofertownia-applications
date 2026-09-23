@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
+using MassTransit;
 using Npgsql;
 using Ofertownia.Applications.Api.Endpoints;
 using Ofertownia.Applications.Api.Handlers;
 using Ofertownia.Applications.Api.Http;
+using Ofertownia.Applications.Api.Messaging;
 using Ofertownia.Applications;
 using Ofertownia.Applications.Database;
 using Ofertownia.Applications.FormViews;
@@ -25,6 +27,22 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp =>
     NpgsqlDataSource.Create(sp.GetRequiredService<IConfiguration>().GetDatabaseConnectionString()));
 builder.Services.AddDatabaseMigrations();
+
+builder.Services.AddMassTransit(bus =>
+{
+    bus.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("applications", false));
+    bus.UsingRabbitMq((context, rabbit) =>
+    {
+        var options = context.GetRequiredService<IConfiguration>()
+            .GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
+        rabbit.Host(options.Host, "/", host =>
+        {
+            host.Username(options.Username);
+            host.Password(options.Password);
+        });
+        rabbit.ConfigureEndpoints(context);
+    });
+});
 
 builder.Services.AddHttpClient<OffersClient>((sp, client) =>
 {

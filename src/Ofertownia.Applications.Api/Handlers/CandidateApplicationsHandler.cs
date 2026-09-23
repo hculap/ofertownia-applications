@@ -1,12 +1,15 @@
+using MassTransit;
 using Ofertownia.Applications.Api.Http;
 using Ofertownia.Applications.Contracts;
 using Ofertownia.Applications.Offers;
+using Ofertownia.Events;
 
 namespace Ofertownia.Applications.Api.Handlers;
 
 public sealed class CandidateApplicationsHandler(
     ApplicationsRepository applications,
     OffersClient offers,
+    IPublishEndpoint publishEndpoint,
     TimeProvider time,
     ILogger<CandidateApplicationsHandler> logger)
 {
@@ -31,6 +34,16 @@ public sealed class CandidateApplicationsHandler(
 
         var row = await applications.InsertAsync(
             candidate.CandidateId, offer.EmployerId, application, time.GetUtcNow(), cancellationToken);
+
+        await publishEndpoint.Publish(new ApplicationSubmitted
+        {
+            ApplicationId = row.Id,
+            CandidateId = row.CandidateId,
+            OfferId = row.OfferId,
+            EmployerId = row.EmployerId,
+            Source = row.Source,
+            SubmittedAt = row.SubmittedAt,
+        }, cancellationToken);
 
         logger.LogInformation(
             "Application {ApplicationId} submitted by candidate {CandidateId} for offer {OfferId} of employer {EmployerId}",
