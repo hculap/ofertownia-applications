@@ -13,6 +13,11 @@ public static class CandidateApplicationsEndpoints
                     CancellationToken ct) => handler.SubmitAsync(candidate, request, ct))
             .RequireDemoCandidate();
 
+        app.MapGet("/candidate/applications",
+                (DemoCandidate candidate, CandidateApplicationsHandler handler, CancellationToken ct) =>
+                    handler.ListAsync(candidate, ct))
+            .RequireDemoCandidate();
+
         return app;
     }
 }

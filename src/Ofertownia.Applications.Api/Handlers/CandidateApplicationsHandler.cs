@@ -13,6 +13,22 @@ public sealed class CandidateApplicationsHandler(
     TimeProvider time,
     ILogger<CandidateApplicationsHandler> logger)
 {
+    public async Task<IResult> ListAsync(DemoCandidate candidate, CancellationToken cancellationToken)
+    {
+        var rows = await applications.ListForCandidateAsync(candidate.CandidateId, cancellationToken);
+        return TypedResults.Ok(new CandidateApplicationListResponse
+        {
+            Items = rows.Select(row => new CandidateApplicationItem
+            {
+                Id = row.Id,
+                OfferId = row.OfferId,
+                Stage = row.Stage,
+                SubmittedAt = row.SubmittedAt,
+                UpdatedAt = row.UpdatedAt,
+            }).ToList(),
+        });
+    }
+
     public async Task<IResult> SubmitAsync(
         DemoCandidate candidate, ApplicationRequest request, CancellationToken cancellationToken)
     {

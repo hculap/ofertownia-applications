@@ -148,6 +148,52 @@ public sealed class CandidateApplicationsTests : ApiTestBase
         Assert.That(problem.Title, Is.EqualTo("Brak użytkownika demo"));
     }
 
+    [Test]
+    public async Task List_returns_applications_of_header_candidate_newest_first()
+    {
+        var now = Time.GetUtcNow();
+        var older = await Applications.GivenApplicationAsync(offerId: 103, candidateId: 2001, submittedAt: now.AddDays(-20));
+        var newer = await Applications.GivenApplicationAsync(offerId: 101, candidateId: 2001, stage: "interview",
+            submittedAt: now.AddDays(-2), viewedAt: now.AddDays(-1));
+        await Applications.GivenApplicationAsync(offerId: 101, candidateId: 2002);
+
+        var response = await Api.AsCandidate(2001).ListCandidateApplicationsAsync();
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var list = await response.ReadJsonAsync<CandidateApplicationListResponse>();
+        Assert.That(list.Items, Is.EqualTo(new[]
+        {
+            new CandidateApplicationItem
+            {
+                Id = newer, OfferId = 101, Stage = "interview", SubmittedAt = now.AddDays(-2), UpdatedAt = now.AddDays(-1),
+            },
+            new CandidateApplicationItem
+            {
+                Id = older, OfferId = 103, Stage = "new", SubmittedAt = now.AddDays(-20), UpdatedAt = now.AddDays(-20),
+            },
+        }));
+    }
+
+    [Test]
+    public async Task List_is_empty_for_candidate_without_applications()
+    {
+        await Applications.GivenApplicationAsync(candidateId: 2002);
+
+        var list = await (await Api.AsCandidate(2001).ListCandidateApplicationsAsync())
+            .ReadJsonAsync<CandidateApplicationListResponse>();
+
+        Assert.That(list.Items, Is.Empty);
+    }
+
+    [Test]
+    public async Task List_with_non_numeric_candidate_header_returns_401()
+    {
+        var response = await Api.WithDemoHeaders((ApplicationsApiClient.CandidateIdHeader, "abc"))
+            .ListCandidateApplicationsAsync();
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     private List<ApplicationSubmitted> PublishedSubmittedEvents() =>
         Harness.Published.Select<ApplicationSubmitted>().Select(message => message.Context.Message).ToList();
 

@@ -55,6 +55,9 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> SubmitApplicationAsync(ApplicationRequest request) =>
         SendAsync(HttpMethod.Post, "/applications", request);
 
+    public Task<HttpResponseMessage> ListCandidateApplicationsAsync() =>
+        SendAsync(HttpMethod.Get, "/candidate/applications");
+
     private Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, object? body = null)
     {
         var request = new HttpRequestMessage(method, uri);
