@@ -19,6 +19,7 @@ public abstract class ApiTestBase
     protected ApplicationSteps Applications { get; private set; } = null!;
     protected FormViewSteps FormViews { get; private set; } = null!;
     protected FakeOffersApi OffersApi { get; private set; } = null!;
+    protected FakeCandidatesApi CandidatesApi { get; private set; } = null!;
     protected FakeTimeProvider Time => Factory.Time;
     protected ITestHarness Harness => Factory.Services.GetTestHarness();
     protected NpgsqlDataSource Database => Factory.Services.GetRequiredService<NpgsqlDataSource>();
@@ -31,6 +32,7 @@ public abstract class ApiTestBase
         Applications = new ApplicationSteps(Database, Time);
         FormViews = new FormViewSteps(Database);
         OffersApi = new FakeOffersApi(Factory.OffersHttp);
+        CandidatesApi = new FakeCandidatesApi(Factory.CandidatesHttp);
         await TruncateAllTablesAsync();
     }
 

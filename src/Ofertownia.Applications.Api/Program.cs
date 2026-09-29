@@ -8,6 +8,7 @@ using Ofertownia.Applications.Api.Handlers;
 using Ofertownia.Applications.Api.Http;
 using Ofertownia.Applications.Api.Messaging;
 using Ofertownia.Applications;
+using Ofertownia.Applications.Candidates;
 using Ofertownia.Applications.Database;
 using Ofertownia.Applications.FormViews;
 using Ofertownia.Applications.Offers;
@@ -51,12 +52,20 @@ builder.Services.AddHttpClient<OffersClient>((sp, client) =>
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
+builder.Services.AddHttpClient<CandidatesClient>((sp, client) =>
+{
+    client.BaseAddress = new Uri(sp.GetRequiredService<IConfiguration>()["Services:Candidates"]
+        ?? throw new InvalidOperationException("Services:Candidates is not configured."));
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 builder.Services.AddSingleton<ApplicationsRepository>();
 builder.Services.AddSingleton<FormViewsRepository>();
 
 builder.Services.AddScoped<HealthHandler>();
 builder.Services.AddScoped<FormViewsHandler>();
 builder.Services.AddScoped<CandidateApplicationsHandler>();
+builder.Services.AddScoped<EmployerApplicationsHandler>();
 
 var app = builder.Build();
 
@@ -68,6 +77,7 @@ app.Services.MigrateDatabase();
 app.MapHealthEndpoints();
 app.MapFormViewsEndpoints();
 app.MapCandidateApplicationsEndpoints();
+app.MapEmployerApplicationsEndpoints();
 
 app.Run();
 

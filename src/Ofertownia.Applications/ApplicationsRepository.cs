@@ -27,6 +27,21 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
         return rows.AsList();
     }
 
+    public async Task<IReadOnlyList<ApplicationRow>> ListForOfferAsync(int offerId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<ApplicationRow>(new CommandDefinition(
+            $"""
+            select {ApplicationColumns}
+            from applications
+            where offer_id = @offerId
+            order by submitted_at desc, id desc
+            """,
+            new { offerId },
+            cancellationToken: cancellationToken));
+        return rows.AsList();
+    }
+
     /// <summary>
     /// Saves a new application in stage <c>new</c>. <paramref name="employerId"/> is the owner of the offer
     /// at submission time, so later owner checks do not need the offers service.

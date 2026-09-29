@@ -15,11 +15,18 @@ public sealed class StubHttpHandler : HttpMessageHandler
     public void On(HttpMethod method, string path, Func<HttpRequestMessage, HttpResponseMessage> respond) =>
         _routes[$"{method} {path}"] = respond;
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        return Task.FromResult(_routes.TryGetValue($"{request.Method} {request.RequestUri!.AbsolutePath}", out var respond)
+        if (request.Content is not null)
+        {
+            // Buffered, so a route can read the body synchronously (request.Content.ReadAsStream()).
+            await request.Content.LoadIntoBufferAsync(cancellationToken);
+        }
+
+        return _routes.TryGetValue($"{request.Method} {request.RequestUri!.AbsolutePath}", out var respond)
             ? respond(request)
-            : new HttpResponseMessage(HttpStatusCode.NotFound));
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 }

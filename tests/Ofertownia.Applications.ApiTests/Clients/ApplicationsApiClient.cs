@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Ofertownia.Applications.Contracts;
 
 namespace Ofertownia.Applications.ApiTests.Clients;
@@ -40,6 +41,13 @@ public sealed class ApplicationsApiClient
     public ApplicationsApiClient AsCandidate(int candidateId) =>
         new(_http, new Dictionary<string, string> { [CandidateIdHeader] = Format(candidateId) });
 
+    public ApplicationsApiClient AsEmployer(int employerId, int userId) =>
+        new(_http, new Dictionary<string, string>
+        {
+            [EmployerIdHeader] = Format(employerId),
+            [UserIdHeader] = Format(userId),
+        });
+
     public ApplicationsApiClient WithDemoHeaders(params (string Name, string Value)[] headers) =>
         new(_http, headers.ToDictionary(header => header.Name, header => header.Value));
 
@@ -58,6 +66,10 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> ListCandidateApplicationsAsync() =>
         SendAsync(HttpMethod.Get, "/candidate/applications");
 
+    public Task<HttpResponseMessage> ListOfferApplicationsAsync(int offerId, string? stage = null) =>
+        SendAsync(HttpMethod.Get,
+            QueryHelpers.AddQueryString($"/employer/offers/{offerId}/applications", Query(("stage", stage))));
+
     private Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, object? body = null)
     {
         var request = new HttpRequestMessage(method, uri);
@@ -73,6 +85,9 @@ public sealed class ApplicationsApiClient
 
         return _http.SendAsync(request);
     }
+
+    private static Dictionary<string, string?> Query(params (string Name, string? Value)[] parameters) =>
+        parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value);
 
     private static string Format(int id) => id.ToString(CultureInfo.InvariantCulture);
 }
