@@ -27,17 +27,19 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
         return rows.AsList();
     }
 
-    public async Task<IReadOnlyList<ApplicationRow>> ListForOfferAsync(int offerId, CancellationToken cancellationToken)
+    /// <summary>Applications of one offer, newest first; <paramref name="stage"/> <c>null</c> means any stage.</summary>
+    public async Task<IReadOnlyList<ApplicationRow>> ListForOfferAsync(
+        int offerId, string? stage, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var rows = await connection.QueryAsync<ApplicationRow>(new CommandDefinition(
             $"""
             select {ApplicationColumns}
             from applications
-            where offer_id = @offerId
+            where offer_id = @offerId and (@stage::text is null or stage = @stage)
             order by submitted_at desc, id desc
             """,
-            new { offerId },
+            new { offerId, stage },
             cancellationToken: cancellationToken));
         return rows.AsList();
     }

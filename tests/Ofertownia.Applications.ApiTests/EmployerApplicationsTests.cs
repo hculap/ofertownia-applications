@@ -104,6 +104,47 @@ public sealed class EmployerApplicationsTests : ApiTestBase
     }
 
     [Test]
+    public async Task List_filters_by_stage()
+    {
+        OffersApi.GivenOffer(101);
+        CandidatesApi.GivenCandidate(2001);
+        await Applications.GivenApplicationAsync(stage: "new");
+        var rejected = await Applications.GivenApplicationAsync(stage: "rejected");
+        await Applications.GivenApplicationAsync(stage: "interview");
+
+        var list = await (await Api.ListOfferApplicationsAsync(101, "rejected")).ReadJsonAsync<OfferApplicationListResponse>();
+
+        Assert.That(list.Items.Select(item => item.Id), Is.EqualTo(new[] { rejected }));
+    }
+
+    [Test]
+    public async Task List_ignores_empty_stage_filter()
+    {
+        OffersApi.GivenOffer(101);
+        await Applications.GivenApplicationAsync(stage: "new");
+        await Applications.GivenApplicationAsync(stage: "hired");
+
+        var list = await (await Api.ListOfferApplicationsAsync(101, "")).ReadJsonAsync<OfferApplicationListResponse>();
+
+        Assert.That(list.Items, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task List_returns_400_for_unknown_stage()
+    {
+        OffersApi.GivenOffer(101);
+
+        var response = await Api.ListOfferApplicationsAsync(101, "archived");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        var problem = await response.ReadProblemAsync();
+        Assert.That(problem.Errors!["stage"], Is.EqualTo(new[]
+        {
+            "Nieznany etap. Dozwolone wartości: new, in_review, interview, offer, hired, rejected.",
+        }));
+    }
+
+    [Test]
     public async Task List_returns_404_for_offer_of_another_employer()
     {
         OffersApi.GivenOffer(108, employerId: 2);

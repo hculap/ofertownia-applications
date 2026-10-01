@@ -10,8 +10,8 @@ public static class EmployerApplicationsEndpoints
         var group = app.MapGroup("/employer").RequireDemoEmployer();
 
         group.MapGet("/offers/{offerId:int}/applications",
-            (int offerId, DemoEmployer employer, EmployerApplicationsHandler handler, CancellationToken ct) =>
-                handler.ListForOfferAsync(employer, offerId, ct));
+            (int offerId, string? stage, DemoEmployer employer, EmployerApplicationsHandler handler,
+                CancellationToken ct) => handler.ListForOfferAsync(employer, offerId, stage, ct));
 
         return app;
     }

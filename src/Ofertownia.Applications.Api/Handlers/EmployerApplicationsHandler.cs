@@ -12,15 +12,22 @@ public sealed class EmployerApplicationsHandler(
 {
     private const string OfferNotFound = "Nie znaleziono ogłoszenia.";
 
-    public async Task<IResult> ListForOfferAsync(DemoEmployer employer, int offerId, CancellationToken cancellationToken)
+    public async Task<IResult> ListForOfferAsync(
+        DemoEmployer employer, int offerId, string? stage, CancellationToken cancellationToken)
     {
+        stage = string.IsNullOrEmpty(stage) ? null : stage;
+        if (stage is not null && !ApplicationStage.IsKnown(stage))
+        {
+            return ApiProblems.Validation(ValidationErrors.For("stage", ApplicationStage.UnknownMessage));
+        }
+
         var offer = await offers.GetOfferAsync(offerId, cancellationToken);
         if (offer is null || offer.EmployerId != employer.EmployerId)
         {
             return ApiProblems.NotFound(OfferNotFound);
         }
 
-        var rows = await applications.ListForOfferAsync(offerId, cancellationToken);
+        var rows = await applications.ListForOfferAsync(offerId, stage, cancellationToken);
         var summaries = await candidates.GetSummariesAsync(
             rows.Select(row => row.CandidateId).Distinct().ToList(), cancellationToken);
 
