@@ -18,6 +18,15 @@ public sealed record StoredApplication
     public DateTimeOffset UpdatedAt { get; init; }
 }
 
+public sealed record StoredStageChange
+{
+    public int ApplicationId { get; init; }
+    public required string FromStage { get; init; }
+    public required string ToStage { get; init; }
+    public int? ChangedByUserId { get; init; }
+    public DateTimeOffset ChangedAt { get; init; }
+}
+
 public sealed class ApplicationSteps(NpgsqlDataSource database, TimeProvider time)
 {
     /// <summary>
@@ -60,5 +69,31 @@ public sealed class ApplicationSteps(NpgsqlDataSource database, TimeProvider tim
             where id = @id
             """,
             new { id });
+    }
+
+    public async Task GivenStageChangeAsync(
+        int applicationId, string fromStage, string toStage, int? changedByUserId, DateTimeOffset changedAt)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            insert into stage_changes (application_id, from_stage, to_stage, changed_by_user_id, changed_at)
+            values (@applicationId, @fromStage, @toStage, @changedByUserId, @changedAt)
+            """,
+            new { applicationId, fromStage, toStage, changedByUserId, changedAt });
+    }
+
+    public async Task<IReadOnlyList<StoredStageChange>> StageChangesOfAsync(int applicationId)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var rows = await connection.QueryAsync<StoredStageChange>(
+            """
+            select application_id, from_stage, to_stage, changed_by_user_id, changed_at
+            from stage_changes
+            where application_id = @applicationId
+            order by changed_at, id
+            """,
+            new { applicationId });
+        return rows.AsList();
     }
 }

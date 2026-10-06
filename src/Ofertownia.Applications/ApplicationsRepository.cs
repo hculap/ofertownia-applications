@@ -67,4 +67,50 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
             },
             cancellationToken: cancellationToken));
     }
+
+    /// <summary>
+    /// Moves an application of <paramref name="employerId"/> to <paramref name="toStage"/> and records the change
+    /// in <c>stage_changes</c>, in one transaction. Returns <c>null</c> when the application does not exist or
+    /// belongs to another employer. When the application already is in <paramref name="toStage"/>, nothing is written.
+    /// </summary>
+    public async Task<StageChange?> ChangeStageAsync(
+        int employerId, int id, string toStage, int changedByUserId, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var current = await connection.QuerySingleOrDefaultAsync<ApplicationRow>(new CommandDefinition(
+            $"select {ApplicationColumns} from applications where id = @id and employer_id = @employerId for update",
+            new { id, employerId },
+            transaction,
+            cancellationToken: cancellationToken));
+        if (current is null)
+        {
+            return null;
+        }
+
+        var change = new StageChange(current.Id, current.CandidateId, current.OfferId, current.EmployerId,
+            FromStage: current.Stage, ToStage: toStage, Changed: current.Stage != toStage, ChangedAt: now);
+        if (change.Changed)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "update applications set stage = @toStage, updated_at = @now where id = @id",
+                new { id, toStage, now },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                insert into stage_changes (application_id, from_stage, to_stage, changed_by_user_id, changed_at)
+                values (@id, @fromStage, @toStage, @changedByUserId, @now)
+                """,
+                new { id, fromStage = current.Stage, toStage, changedByUserId, now },
+                transaction,
+                cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return change;
+    }
 }

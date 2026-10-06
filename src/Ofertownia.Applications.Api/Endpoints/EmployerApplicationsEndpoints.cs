@@ -1,5 +1,6 @@
 using Ofertownia.Applications.Api.Handlers;
 using Ofertownia.Applications.Api.Http;
+using Ofertownia.Applications.Contracts;
 
 namespace Ofertownia.Applications.Api.Endpoints;
 
@@ -12,6 +13,10 @@ public static class EmployerApplicationsEndpoints
         group.MapGet("/offers/{offerId:int}/applications",
             (int offerId, string? stage, DemoEmployer employer, EmployerApplicationsHandler handler,
                 CancellationToken ct) => handler.ListForOfferAsync(employer, offerId, stage, ct));
+
+        group.MapPut("/applications/{id:int}/stage",
+            (int id, StageRequest request, DemoEmployer employer, EmployerApplicationsHandler handler,
+                CancellationToken ct) => handler.ChangeStageAsync(employer, id, request, ct));
 
         return app;
     }

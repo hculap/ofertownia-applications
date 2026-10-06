@@ -86,6 +86,9 @@ public sealed class ApplicationsApiClient
         return _http.SendAsync(request);
     }
 
+    public Task<HttpResponseMessage> ChangeStageAsync(int id, string? stage) =>
+        SendAsync(HttpMethod.Put, $"/employer/applications/{id}/stage", new StageRequest { Stage = stage });
+
     private static Dictionary<string, string?> Query(params (string Name, string? Value)[] parameters) =>
         parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value);
 

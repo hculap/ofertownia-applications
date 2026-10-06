@@ -8,9 +8,12 @@ namespace Ofertownia.Applications.Api.Handlers;
 public sealed class EmployerApplicationsHandler(
     ApplicationsRepository applications,
     OffersClient offers,
-    CandidatesClient candidates)
+    CandidatesClient candidates,
+    TimeProvider time,
+    ILogger<EmployerApplicationsHandler> logger)
 {
     private const string OfferNotFound = "Nie znaleziono ogłoszenia.";
+    private const string ApplicationNotFound = "Nie znaleziono aplikacji.";
 
     public async Task<IResult> ListForOfferAsync(
         DemoEmployer employer, int offerId, string? stage, CancellationToken cancellationToken)
@@ -45,6 +48,31 @@ public sealed class EmployerApplicationsHandler(
                 Viewed = row.ViewedAt is not null,
             }).ToList(),
         });
+    }
+
+    public async Task<IResult> ChangeStageAsync(
+        DemoEmployer employer, int id, StageRequest request, CancellationToken cancellationToken)
+    {
+        if (!ApplicationStage.IsKnown(request.Stage))
+        {
+            return ApiProblems.Validation(ValidationErrors.For("stage", ApplicationStage.UnknownMessage));
+        }
+
+        var change = await applications.ChangeStageAsync(
+            employer.EmployerId, id, request.Stage!, employer.UserId, time.GetUtcNow(), cancellationToken);
+        if (change is null)
+        {
+            return ApiProblems.NotFound(ApplicationNotFound);
+        }
+
+        if (change.Changed)
+        {
+            logger.LogInformation(
+                "Application {ApplicationId} moved from {FromStage} to {ToStage} by employer {EmployerId}, user {UserId}",
+                id, change.FromStage, change.ToStage, employer.EmployerId, employer.UserId);
+        }
+
+        return TypedResults.Ok(new StageChangeResponse { Id = id, Stage = change.ToStage, Changed = change.Changed });
     }
 
     private static ApplicationCandidate ToCandidate(CandidateSummary summary) => new()
