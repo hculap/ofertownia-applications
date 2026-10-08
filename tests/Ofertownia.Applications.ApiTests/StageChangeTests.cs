@@ -3,6 +3,7 @@ using Ofertownia.Applications.ApiTests.Clients;
 using Ofertownia.Applications.ApiTests.Infrastructure;
 using Ofertownia.Applications.ApiTests.Steps;
 using Ofertownia.Applications.Contracts;
+using Ofertownia.Events;
 
 namespace Ofertownia.Applications.ApiTests;
 
@@ -33,6 +34,43 @@ public sealed class StageChangeTests : ApiTestBase
     }
 
     [Test]
+    public async Task Changing_stage_publishes_ApplicationStageChanged_with_stage_before_and_after()
+    {
+        var id = await Applications.GivenApplicationAsync(offerId: 107, employerId: 1, candidateId: 2010, stage: "offer");
+
+        await Api.ChangeStageAsync(id, "hired");
+
+        Assert.That(PublishedStageChangedEvents(), Is.EqualTo(new[]
+        {
+            new ApplicationStageChanged
+            {
+                ApplicationId = id,
+                CandidateId = 2010,
+                OfferId = 107,
+                EmployerId = 1,
+                FromStage = "offer",
+                ToStage = "hired",
+                ChangedAt = Time.GetUtcNow(),
+            },
+        }));
+    }
+
+    [Test]
+    public async Task Each_real_change_publishes_one_event()
+    {
+        var id = await Applications.GivenApplicationAsync(stage: "new");
+
+        await Api.ChangeStageAsync(id, "in_review");
+        await Api.ChangeStageAsync(id, "in_review");
+        await Api.ChangeStageAsync(id, "interview");
+
+        Assert.That(PublishedStageChangedEvents().Select(e => (e.FromStage, e.ToStage)),
+            Is.EqualTo(new[] { ("new", "in_review"), ("in_review", "interview") }));
+        Assert.That((await Applications.StageChangesOfAsync(id)).Select(c => (c.FromStage, c.ToStage)),
+            Is.EqualTo(new[] { ("new", "in_review"), ("in_review", "interview") }));
+    }
+
+    [Test]
     public async Task Rejecting_is_a_change_to_stage_rejected()
     {
         var id = await Applications.GivenApplicationAsync(stage: "new");
@@ -57,6 +95,7 @@ public sealed class StageChangeTests : ApiTestBase
             Is.EqualTo(new StageChangeResponse { Id = id, Stage = "interview", Changed = false }));
         Assert.That(await Applications.StageChangesOfAsync(id), Is.Empty);
         Assert.That(await Applications.FindAsync(id), Is.EqualTo(before));
+        Assert.That(await Harness.Published.Any<ApplicationStageChanged>(), Is.False);
     }
 
     [TestCase("archived")]
@@ -86,6 +125,7 @@ public sealed class StageChangeTests : ApiTestBase
         Assert.That(problem.Detail, Is.EqualTo("Nie znaleziono aplikacji."));
         Assert.That((await Applications.FindAsync(id))!.Stage, Is.EqualTo("new"));
         Assert.That(await Applications.StageChangesOfAsync(id), Is.Empty);
+        Assert.That(await Harness.Published.Any<ApplicationStageChanged>(), Is.False);
     }
 
     [Test]
@@ -107,4 +147,7 @@ public sealed class StageChangeTests : ApiTestBase
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
+
+    private List<ApplicationStageChanged> PublishedStageChangedEvents() =>
+        Harness.Published.Select<ApplicationStageChanged>().Select(message => message.Context.Message).ToList();
 }

@@ -1,7 +1,9 @@
+using MassTransit;
 using Ofertownia.Applications.Api.Http;
 using Ofertownia.Applications.Candidates;
 using Ofertownia.Applications.Contracts;
 using Ofertownia.Applications.Offers;
+using Ofertownia.Events;
 
 namespace Ofertownia.Applications.Api.Handlers;
 
@@ -9,6 +11,7 @@ public sealed class EmployerApplicationsHandler(
     ApplicationsRepository applications,
     OffersClient offers,
     CandidatesClient candidates,
+    IPublishEndpoint publishEndpoint,
     TimeProvider time,
     ILogger<EmployerApplicationsHandler> logger)
 {
@@ -67,6 +70,17 @@ public sealed class EmployerApplicationsHandler(
 
         if (change.Changed)
         {
+            await publishEndpoint.Publish(new ApplicationStageChanged
+            {
+                ApplicationId = change.ApplicationId,
+                CandidateId = change.CandidateId,
+                OfferId = change.OfferId,
+                EmployerId = change.EmployerId,
+                FromStage = change.FromStage,
+                ToStage = change.ToStage,
+                ChangedAt = change.ChangedAt,
+            }, cancellationToken);
+
             logger.LogInformation(
                 "Application {ApplicationId} moved from {FromStage} to {ToStage} by employer {EmployerId}, user {UserId}",
                 id, change.FromStage, change.ToStage, employer.EmployerId, employer.UserId);
