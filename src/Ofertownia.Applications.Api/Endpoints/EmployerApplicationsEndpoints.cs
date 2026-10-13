@@ -14,6 +14,10 @@ public static class EmployerApplicationsEndpoints
             (int offerId, string? stage, DemoEmployer employer, EmployerApplicationsHandler handler,
                 CancellationToken ct) => handler.ListForOfferAsync(employer, offerId, stage, ct));
 
+        group.MapGet("/applications/{id:int}",
+            (int id, DemoEmployer employer, EmployerApplicationsHandler handler, CancellationToken ct) =>
+                handler.GetAsync(employer, id, ct));
+
         group.MapPut("/applications/{id:int}/stage",
             (int id, StageRequest request, DemoEmployer employer, EmployerApplicationsHandler handler,
                 CancellationToken ct) => handler.ChangeStageAsync(employer, id, request, ct));

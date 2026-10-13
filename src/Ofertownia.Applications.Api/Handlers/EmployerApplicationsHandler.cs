@@ -53,6 +53,39 @@ public sealed class EmployerApplicationsHandler(
         });
     }
 
+    public async Task<IResult> GetAsync(DemoEmployer employer, int id, CancellationToken cancellationToken)
+    {
+        var row = await applications.FindForEmployerAsync(employer.EmployerId, id, cancellationToken);
+        if (row is null)
+        {
+            return ApiProblems.NotFound(ApplicationNotFound);
+        }
+
+        var history = await applications.ListStageChangesAsync(id, cancellationToken);
+        var summary = await candidates.GetSummaryAsync(row.CandidateId, cancellationToken)
+            ?? CandidateSummary.Unknown(row.CandidateId);
+
+        return TypedResults.Ok(new ApplicationDetails
+        {
+            Id = row.Id,
+            OfferId = row.OfferId,
+            Candidate = ToCandidate(summary),
+            CoverLetter = row.CoverLetter,
+            Source = row.Source,
+            Stage = row.Stage,
+            Rating = row.Rating,
+            SubmittedAt = row.SubmittedAt,
+            ViewedAt = row.ViewedAt,
+            StageHistory = history.Select(change => new StageHistoryEntry
+            {
+                FromStage = change.FromStage,
+                ToStage = change.ToStage,
+                ChangedByUserId = change.ChangedByUserId,
+                ChangedAt = change.ChangedAt,
+            }).ToList(),
+        });
+    }
+
     public async Task<IResult> ChangeStageAsync(
         DemoEmployer employer, int id, StageRequest request, CancellationToken cancellationToken)
     {

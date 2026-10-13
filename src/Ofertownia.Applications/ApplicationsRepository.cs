@@ -45,6 +45,36 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// Finds an application of <paramref name="employerId"/>; another employer's application is <c>null</c>,
+    /// like a missing one.
+    /// </summary>
+    public async Task<ApplicationRow?> FindForEmployerAsync(int employerId, int id, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<ApplicationRow>(new CommandDefinition(
+            $"select {ApplicationColumns} from applications where id = @id and employer_id = @employerId",
+            new { id, employerId },
+            cancellationToken: cancellationToken));
+    }
+
+    /// <summary>Stage history of an application, oldest change first.</summary>
+    public async Task<IReadOnlyList<StageChangeRow>> ListStageChangesAsync(
+        int applicationId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = await connection.QueryAsync<StageChangeRow>(new CommandDefinition(
+            """
+            select from_stage, to_stage, changed_by_user_id, changed_at
+            from stage_changes
+            where application_id = @applicationId
+            order by changed_at, id
+            """,
+            new { applicationId },
+            cancellationToken: cancellationToken));
+        return rows.AsList();
+    }
+
+    /// <summary>
     /// Saves a new application in stage <c>new</c>. <paramref name="employerId"/> is the owner of the offer
     /// at submission time, so later owner checks do not need the offers service.
     /// </summary>

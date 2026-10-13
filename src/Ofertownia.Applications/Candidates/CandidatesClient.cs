@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -6,6 +7,20 @@ namespace Ofertownia.Applications.Candidates;
 /// <summary>Client of the candidates service (<c>Services:Candidates</c>).</summary>
 public sealed class CandidatesClient(HttpClient http)
 {
+    /// <summary>Summary of one candidate, or <c>null</c> when the candidates service does not know the candidate.</summary>
+    public async Task<CandidateSummary?> GetSummaryAsync(int candidateId, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync($"/internal/candidates/{candidateId}/summary", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CandidateSummary>(JsonSerializerOptions.Web, cancellationToken)
+            ?? throw new InvalidOperationException($"Candidates service returned an empty body for candidate {candidateId}.");
+    }
+
     /// <summary>
     /// Summaries of many candidates in one call, by candidate id. Candidates that the candidates service
     /// does not know are missing from the result.
