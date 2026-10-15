@@ -18,6 +18,10 @@ public static class EmployerApplicationsEndpoints
             (int id, DemoEmployer employer, EmployerApplicationsHandler handler, CancellationToken ct) =>
                 handler.GetAsync(employer, id, ct));
 
+        group.MapPost("/applications/{id:int}/viewed",
+            (int id, DemoEmployer employer, EmployerApplicationsHandler handler, CancellationToken ct) =>
+                handler.MarkViewedAsync(employer, id, ct));
+
         group.MapPut("/applications/{id:int}/stage",
             (int id, StageRequest request, DemoEmployer employer, EmployerApplicationsHandler handler,
                 CancellationToken ct) => handler.ChangeStageAsync(employer, id, request, ct));

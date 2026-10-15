@@ -86,6 +86,12 @@ public sealed class EmployerApplicationsHandler(
         });
     }
 
+    public async Task<IResult> MarkViewedAsync(DemoEmployer employer, int id, CancellationToken cancellationToken)
+    {
+        var found = await applications.MarkViewedAsync(employer.EmployerId, id, time.GetUtcNow(), cancellationToken);
+        return found ? TypedResults.NoContent() : ApiProblems.NotFound(ApplicationNotFound);
+    }
+
     public async Task<IResult> ChangeStageAsync(
         DemoEmployer employer, int id, StageRequest request, CancellationToken cancellationToken)
     {

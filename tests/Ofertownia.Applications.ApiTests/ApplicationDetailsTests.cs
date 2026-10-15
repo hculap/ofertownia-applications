@@ -96,6 +96,46 @@ public sealed class ApplicationDetailsTests : ApiTestBase
     }
 
     [Test]
+    public async Task Marking_as_viewed_sets_viewed_at_to_now()
+    {
+        var id = await Applications.GivenApplicationAsync();
+
+        var response = await Api.MarkViewedAsync(id);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var stored = await Applications.FindAsync(id);
+        Assert.That(stored!.ViewedAt, Is.EqualTo(Time.GetUtcNow()));
+        Assert.That(stored.UpdatedAt, Is.EqualTo(Time.GetUtcNow()));
+    }
+
+    [Test]
+    public async Task Marking_as_viewed_again_keeps_the_first_time()
+    {
+        var id = await Applications.GivenApplicationAsync();
+        await Api.MarkViewedAsync(id);
+        var firstViewedAt = Time.GetUtcNow();
+        Time.Advance(TimeSpan.FromDays(1));
+
+        var response = await Api.AsEmployer(1, 12).MarkViewedAsync(id);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var stored = await Applications.FindAsync(id);
+        Assert.That(stored!.ViewedAt, Is.EqualTo(firstViewedAt));
+        Assert.That(stored.UpdatedAt, Is.EqualTo(firstViewedAt));
+    }
+
+    [Test]
+    public async Task Marking_application_of_another_employer_returns_404_and_keeps_it_unviewed()
+    {
+        var id = await Applications.GivenApplicationAsync(offerId: 108, employerId: 2);
+
+        var response = await Api.AsEmployer(1, 11).MarkViewedAsync(id);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That((await Applications.FindAsync(id))!.ViewedAt, Is.Null);
+    }
+
+    [Test]
     public async Task Details_without_employer_headers_return_401()
     {
         var id = await Applications.GivenApplicationAsync();

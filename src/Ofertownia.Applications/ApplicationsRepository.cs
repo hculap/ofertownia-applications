@@ -99,6 +99,25 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// Sets <c>viewed_at</c> when the application is opened for the first time; later calls keep the first time.
+    /// Returns <c>false</c> when the application does not exist or belongs to another employer.
+    /// </summary>
+    public async Task<bool> MarkViewedAsync(int employerId, int id, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var updated = await connection.ExecuteAsync(new CommandDefinition(
+            """
+            update applications
+            set viewed_at = coalesce(viewed_at, @now),
+                updated_at = case when viewed_at is null then @now else updated_at end
+            where id = @id and employer_id = @employerId
+            """,
+            new { id, employerId, now },
+            cancellationToken: cancellationToken));
+        return updated > 0;
+    }
+
+    /// <summary>
     /// Moves an application of <paramref name="employerId"/> to <paramref name="toStage"/> and records the change
     /// in <c>stage_changes</c>, in one transaction. Returns <c>null</c> when the application does not exist or
     /// belongs to another employer. When the application already is in <paramref name="toStage"/>, nothing is written.

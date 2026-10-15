@@ -88,6 +88,9 @@ public sealed class ApplicationsApiClient
 
     public Task<HttpResponseMessage> GetApplicationAsync(int id) => SendAsync(HttpMethod.Get, $"/employer/applications/{id}");
 
+    public Task<HttpResponseMessage> MarkViewedAsync(int id) =>
+        SendAsync(HttpMethod.Post, $"/employer/applications/{id}/viewed");
+
     public Task<HttpResponseMessage> ChangeStageAsync(int id, string? stage) =>
         SendAsync(HttpMethod.Put, $"/employer/applications/{id}/stage", new StageRequest { Stage = stage });
 
