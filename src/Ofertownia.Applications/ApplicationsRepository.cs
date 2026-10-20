@@ -117,6 +117,18 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
         return updated > 0;
     }
 
+    /// <summary>Returns <c>false</c> when the application does not exist or belongs to another employer.</summary>
+    public async Task<bool> RateAsync(
+        int employerId, int id, int rating, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var updated = await connection.ExecuteAsync(new CommandDefinition(
+            "update applications set rating = @rating, updated_at = @now where id = @id and employer_id = @employerId",
+            new { id, employerId, rating = (short)rating, now },
+            cancellationToken: cancellationToken));
+        return updated > 0;
+    }
+
     /// <summary>
     /// Moves an application of <paramref name="employerId"/> to <paramref name="toStage"/> and records the change
     /// in <c>stage_changes</c>, in one transaction. Returns <c>null</c> when the application does not exist or

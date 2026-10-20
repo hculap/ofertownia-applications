@@ -128,6 +128,25 @@ public sealed class EmployerApplicationsHandler(
         return TypedResults.Ok(new StageChangeResponse { Id = id, Stage = change.ToStage, Changed = change.Changed });
     }
 
+    public async Task<IResult> RateAsync(
+        DemoEmployer employer, int id, RatingRequest request, CancellationToken cancellationToken)
+    {
+        if (!ApplicationRating.IsValid(request.Rating))
+        {
+            return ApiProblems.Validation(ValidationErrors.For("rating", ApplicationRating.InvalidMessage));
+        }
+
+        var rating = request.Rating!.Value;
+        if (!await applications.RateAsync(employer.EmployerId, id, rating, time.GetUtcNow(), cancellationToken))
+        {
+            return ApiProblems.NotFound(ApplicationNotFound);
+        }
+
+        logger.LogInformation("Application {ApplicationId} rated {Rating} by employer {EmployerId}, user {UserId}",
+            id, rating, employer.EmployerId, employer.UserId);
+        return TypedResults.Ok(new RatingResponse { Id = id, Rating = rating });
+    }
+
     private static ApplicationCandidate ToCandidate(CandidateSummary summary) => new()
     {
         Id = summary.Id,

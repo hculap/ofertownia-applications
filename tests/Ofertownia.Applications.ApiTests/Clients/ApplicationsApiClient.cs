@@ -94,6 +94,9 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> ChangeStageAsync(int id, string? stage) =>
         SendAsync(HttpMethod.Put, $"/employer/applications/{id}/stage", new StageRequest { Stage = stage });
 
+    public Task<HttpResponseMessage> RateAsync(int id, int? rating) =>
+        SendAsync(HttpMethod.Put, $"/employer/applications/{id}/rating", new RatingRequest { Rating = rating });
+
     private static Dictionary<string, string?> Query(params (string Name, string? Value)[] parameters) =>
         parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value);
 
