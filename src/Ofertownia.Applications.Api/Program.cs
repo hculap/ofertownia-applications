@@ -12,6 +12,7 @@ using Ofertownia.Applications.Candidates;
 using Ofertownia.Applications.Database;
 using Ofertownia.Applications.FormViews;
 using Ofertownia.Applications.Offers;
+using Ofertownia.Applications.Seeding;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -62,6 +63,9 @@ builder.Services.AddHttpClient<CandidatesClient>((sp, client) =>
 builder.Services.AddSingleton<ApplicationsRepository>();
 builder.Services.AddSingleton<FormViewsRepository>();
 
+builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection(SeedOptions.SectionName));
+builder.Services.AddSingleton<SeedLoader>();
+
 builder.Services.AddScoped<HealthHandler>();
 builder.Services.AddScoped<FormViewsHandler>();
 builder.Services.AddScoped<CandidateApplicationsHandler>();
@@ -73,6 +77,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.Services.MigrateDatabase();
+await app.Services.GetRequiredService<SeedLoader>().LoadAsync(app.Lifetime.ApplicationStopping);
 
 app.MapHealthEndpoints();
 app.MapFormViewsEndpoints();

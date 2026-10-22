@@ -23,6 +23,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Database", PostgresContainer.ConnectionString);
+        builder.UseSetting("Seed:Enabled", "false");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         builder.UseSetting("Services:Offers", "http://offers.test");
         builder.UseSetting("Services:Candidates", "http://candidates.test");
