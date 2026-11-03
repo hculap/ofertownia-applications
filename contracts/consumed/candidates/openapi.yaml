@@ -1,0 +1,563 @@
+openapi: 3.1.0
+info:
+  title: Ofertownia – usługa kandydatów
+  version: 1.0.0
+  description: |
+    Profile kandydatów i ich zgody: odczyt i zmiana profilu przez kandydata, zgody na udział
+    w rekrutacjach, endpointy wewnętrzne dla innych usług i anonimizacja nieaktywnych profili.
+
+    - Kandydata wskazuje nagłówek demo `X-Demo-Candidate-Id`. Nie ma prawdziwego logowania:
+      nagłówek ustawia warstwa serwerowa aplikacji webowej, a usługa mu ufa. Brak nagłówka albo
+      wartość, która nie jest liczbą, daje 401.
+    - Profil zanonimizowany jest dla kandydata niedostępny (404), tak samo jak profil, który nie istnieje.
+    - Endpointy `/internal/...` i `/admin/...` są dostępne tylko w sieci wewnętrznej i nie wymagają nagłówków.
+    - Błędy mają format RFC 9457 (`application/problem+json`) z polskim tytułem.
+    - JSON: nazwy pól w camelCase, pola z wartością `null` są zawsze obecne, daty z godziną w ISO 8601 w UTC.
+    - Rodzaje zgód: `current_recruitment` (udział w rekrutacji, do której kandydat aplikuje)
+      i `future_recruitment` (udział w przyszłych rekrutacjach).
+servers:
+  - url: http://localhost:5103
+    description: Lokalnie (port usługi na hoście)
+tags:
+  - name: Kandydat
+    description: Profil i zgody kandydata z nagłówka demo.
+  - name: Wewnętrzne
+    description: Dla innych usług w sieci wewnętrznej.
+  - name: Administracja
+    description: Operacje administracyjne w sieci wewnętrznej.
+  - name: Techniczne
+
+paths:
+  /health:
+    get:
+      tags: [Techniczne]
+      operationId: getHealth
+      summary: Stan usługi
+      description: 200, gdy baza danych odpowiada, w przeciwnym razie 503.
+      responses:
+        '200':
+          description: Usługa i baza działają.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        '503':
+          description: Baza danych nie odpowiada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: unavailable
+
+  /candidate/profile:
+    parameters:
+      - $ref: '#/components/parameters/DemoCandidateId'
+    get:
+      tags: [Kandydat]
+      operationId: getCandidateProfile
+      summary: Profil kandydata
+      description: Profil kandydata z nagłówka. Profil zanonimizowany albo nieistniejący daje 404.
+      responses:
+        '200':
+          description: Profil.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Kandydat]
+      operationId: updateCandidateProfile
+      summary: Zmiana profilu
+      description: |
+        Zapisuje cały profil (wszystkie pola z treści żądania) i zwraca go po zmianie.
+
+        Walidacja (400, komunikaty po polsku przy polach):
+        - wymagane: `firstName`, `lastName`, `email`, `city`;
+        - długość: imię i nazwisko do 60 znaków, e-mail do 120, miasto do 60, nagłówek do 120,
+          doświadczenie do 4000, najwyżej 20 umiejętności po 40 znaków;
+        - `phone` jest opcjonalny (`null` albo pusty tekst oznacza brak numeru); podany numer musi
+          pasować do wzorca `^\+?[0-9]{9,15}$`, inaczej błąd przy polu `phone` z komunikatem
+          `Nieprawidłowy numer telefonu`;
+        - `consents` (opcjonalne): tylko znane rodzaje zgód, każdy rodzaj najwyżej raz, z wartością `granted`.
+
+        Zgody z `consents` są zmieniane tak samo jak przez `PUT /candidate/consents`.
+        Zapis profilu liczy się jako aktywność kandydata. Profil zanonimizowany albo nieistniejący: 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileInput'
+      responses:
+        '200':
+          description: Profil po zmianie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /candidate/consents:
+    parameters:
+      - $ref: '#/components/parameters/DemoCandidateId'
+    get:
+      tags: [Kandydat]
+      operationId: getCandidateConsents
+      summary: Obecny stan zgód
+      description: |
+        Zawsze oba rodzaje zgód, w kolejności `current_recruitment`, `future_recruitment`.
+        Rodzaj zgody, którego kandydat nigdy nie ustawiał, ma `granted: false` i `changedAt: null`.
+        Profil zanonimizowany albo nieistniejący: 404.
+      responses:
+        '200':
+          description: Zgody kandydata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentList'
+              example:
+                items:
+                  - type: current_recruitment
+                    granted: true
+                    changedAt: '2026-11-18T09:30:00+00:00'
+                  - type: future_recruitment
+                    granted: false
+                    changedAt: null
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Kandydat]
+      operationId: updateCandidateConsent
+      summary: Zmiana jednej zgody
+      description: |
+        Gdy wartość różni się od obecnej, zapisuje nowy stan zgody z czasem zmiany, dopisuje zmianę
+        do historii i liczy ją jako aktywność kandydata. Ta sama wartość co obecna niczego nie zmienia.
+        Zwraca obecny stan obu zgód. Profil zanonimizowany albo nieistniejący: 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentInput'
+            example:
+              type: future_recruitment
+              granted: true
+      responses:
+        '200':
+          description: Zgody kandydata po zmianie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentList'
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /internal/candidates/{id}/summary:
+    get:
+      tags: [Wewnętrzne]
+      operationId: getCandidateSummary
+      summary: Krótki opis kandydata
+      description: |
+        `displayName` to imię i nazwisko. Dla profilu zanonimizowanego `displayName` ma wartość
+        `Kandydat zanonimizowany`, a `city` jest `null`. Kandydat, który nie istnieje: 404.
+      parameters:
+        - $ref: '#/components/parameters/CandidateId'
+      responses:
+        '200':
+          description: Krótki opis kandydata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /internal/candidates/summaries:
+    post:
+      tags: [Wewnętrzne]
+      operationId: getCandidateSummaries
+      summary: Krótkie opisy wielu kandydatów
+      description: |
+        Jedno zapytanie dla całej listy identyfikatorów (najwyżej 500, inaczej 400).
+        Zwraca opisy tylko istniejących kandydatów, każdego raz, posortowane po `id`.
+        Identyfikatory, których nie ma, są pomijane. Pusta lista daje pustą odpowiedź.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateSummariesRequest'
+            example:
+              ids: [2001, 2004, 9999]
+      responses:
+        '200':
+          description: Krótkie opisy kandydatów.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateSummariesResponse'
+              example:
+                items:
+                  - id: 2001
+                    displayName: Karolina Wieczorek
+                    city: Warszawa
+                    anonymized: false
+                  - id: 2004
+                    displayName: Kandydat zanonimizowany
+                    city: null
+                    anonymized: true
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /internal/candidates/{id}/contact:
+    get:
+      tags: [Wewnętrzne]
+      operationId: getCandidateContact
+      summary: Adres kontaktowy kandydata
+      description: |
+        `email` jest zwracany tylko wtedy, gdy kandydat ma udzieloną zgodę `current_recruitment`
+        i jego profil nie jest zanonimizowany; w pozostałych przypadkach `email` ma wartość `null`.
+        `consentActive` mówi, czy zgoda `current_recruitment` jest udzielona (stan zgody, niezależnie
+        od anonimizacji profilu). Kandydat, który nie istnieje: 404.
+      parameters:
+        - $ref: '#/components/parameters/CandidateId'
+      responses:
+        '200':
+          description: Adres kontaktowy albo `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateContact'
+              example:
+                candidateId: 2001
+                email: karolina.wieczorek.2001@example.test
+                consentActive: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/retention/run:
+    post:
+      tags: [Administracja]
+      operationId: runRetention
+      summary: Anonimizacja nieaktywnych profili
+      description: |
+        Anonimizuje profile, które nie są jeszcze zanonimizowane i których ostatnia aktywność była
+        wcześniej niż `Retention:InactiveMonths` miesięcy temu (domyślnie 24). Profil dostaje imię
+        `Anonim` i puste nazwisko, e-mail, telefon, miasto, nagłówek i doświadczenie są usuwane (`null`),
+        lista umiejętności jest pusta, a czas anonimizacji to chwila wywołania.
+        Zwraca liczbę profili zanonimizowanych w tym wywołaniu.
+      responses:
+        '200':
+          description: Liczba zanonimizowanych profili.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionRunResponse'
+              example:
+                anonymized: 1
+
+components:
+  parameters:
+    CandidateId:
+      name: id
+      in: path
+      required: true
+      description: Identyfikator kandydata.
+      schema:
+        type: integer
+        format: int32
+    DemoCandidateId:
+      name: X-Demo-Candidate-Id
+      in: header
+      required: true
+      description: Identyfikator kandydata (użytkownik demo, bez logowania).
+      schema:
+        type: integer
+        format: int32
+      example: 2001
+
+  responses:
+    ValidationProblem:
+      description: Nieprawidłowe dane. Komunikaty po polsku, pogrupowane po nazwie pola.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+            title: Nieprawidłowe dane
+            status: 400
+            errors:
+              phone:
+                - Nieprawidłowy numer telefonu
+    MissingDemoUser:
+      description: Brak nagłówka użytkownika demo albo nie jest liczbą.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+            title: Brak użytkownika demo
+            status: 401
+            detail: Wymagany jest nagłówek X-Demo-Candidate-Id z identyfikatorem liczbowym.
+    NotFound:
+      description: Nie znaleziono.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+            title: Nie znaleziono
+            status: 404
+            detail: Nie znaleziono profilu kandydata.
+
+  schemas:
+    ConsentType:
+      type: string
+      description: Rodzaj zgody.
+      enum: [current_recruitment, future_recruitment]
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+
+    Profile:
+      type: object
+      required: [id, firstName, lastName, email, phone, city, headline, experience, skills]
+      properties:
+        id:
+          type: integer
+          format: int32
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: [string, 'null']
+        phone:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        headline:
+          type: [string, 'null']
+        experience:
+          type: [string, 'null']
+        skills:
+          type: array
+          items:
+            type: string
+      example:
+        id: 2001
+        firstName: Karolina
+        lastName: Wieczorek
+        email: karolina.wieczorek.2001@example.test
+        phone: '+48601234567'
+        city: Warszawa
+        headline: Programistka .NET
+        experience: 6 lat doświadczenia jako programistka .NET, w tym 2 lata w zespole płatności.
+        skills: ['C#', .NET, SQL, Docker]
+
+    ProfileInput:
+      type: object
+      description: Cały profil przy zapisie. Brak `skills` oznacza pustą listę umiejętności.
+      required: [firstName, lastName, email, city]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        email:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: [string, 'null']
+          pattern: '^\+?[0-9]{9,15}$'
+        city:
+          type: string
+          minLength: 1
+          maxLength: 60
+        headline:
+          type: [string, 'null']
+          maxLength: 120
+        experience:
+          type: [string, 'null']
+          maxLength: 4000
+        skills:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 40
+        consents:
+          type: [array, 'null']
+          description: Opcjonalne zmiany zgód, każdy rodzaj najwyżej raz.
+          items:
+            $ref: '#/components/schemas/ConsentInput'
+      example:
+        firstName: Karolina
+        lastName: Wieczorek
+        email: karolina.wieczorek.2001@example.test
+        phone: '+48600100200'
+        city: Warszawa
+        headline: Programistka .NET
+        experience: 6 lat doświadczenia jako programistka .NET.
+        skills: ['C#', .NET, SQL]
+        consents:
+          - type: current_recruitment
+            granted: true
+          - type: future_recruitment
+            granted: false
+
+    ConsentInput:
+      type: object
+      required: [type, granted]
+      properties:
+        type:
+          $ref: '#/components/schemas/ConsentType'
+        granted:
+          type: boolean
+
+    ConsentState:
+      type: object
+      required: [type, granted, changedAt]
+      properties:
+        type:
+          $ref: '#/components/schemas/ConsentType'
+        granted:
+          type: boolean
+        changedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Czas ostatniej zmiany; `null`, gdy kandydat nigdy nie ustawiał tej zgody.
+
+    ConsentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsentState'
+
+    CandidateSummary:
+      type: object
+      required: [id, displayName, city, anonymized]
+      properties:
+        id:
+          type: integer
+          format: int32
+        displayName:
+          type: string
+          description: Imię i nazwisko; dla profilu zanonimizowanego `Kandydat zanonimizowany`.
+        city:
+          type: [string, 'null']
+          description: Dla profilu zanonimizowanego `null`.
+        anonymized:
+          type: boolean
+
+    CandidateSummariesRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          maxItems: 500
+          items:
+            type: integer
+            format: int32
+
+    CandidateSummariesResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateSummary'
+
+    CandidateContact:
+      type: object
+      required: [candidateId, email, consentActive]
+      properties:
+        candidateId:
+          type: integer
+          format: int32
+        email:
+          type: [string, 'null']
+          format: email
+          description: '`null` bez udzielonej zgody `current_recruitment` albo dla profilu zanonimizowanego.'
+        consentActive:
+          type: boolean
+          description: Czy zgoda `current_recruitment` jest udzielona.
+
+    RetentionRunResponse:
+      type: object
+      required: [anonymized]
+      properties:
+        anonymized:
+          type: integer
+          format: int32
+          minimum: 0
+
+    ProblemDetails:
+      type: object
+      description: Błąd w formacie RFC 9457.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
+
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Komunikaty po polsku dla pól w camelCase.
+              additionalProperties:
+                type: array
+                items:
+                  type: string

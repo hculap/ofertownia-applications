@@ -1,0 +1,105 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: ofertownia-applications/events.yaml
+title: Zdarzenia usługi aplikacji
+description: |
+  Zdarzenia, które usługa aplikacji publikuje w RabbitMQ przez MassTransit 8.
+
+  Nazewnictwo (musi się zgadzać we wszystkich repozytoriach):
+  - Klasy zdarzeń mają przestrzeń nazw `Ofertownia.Events` i nazwy jak niżej. Usługa, która
+    konsumuje zdarzenie, trzyma kopię klasy w swoim projekcie Contracts w tej samej przestrzeni nazw.
+  - Typ wiadomości MassTransit: `urn:message:Ofertownia.Events:<Nazwa>`.
+  - Exchange w RabbitMQ (typ fanout), do którego trafia publikacja: `Ofertownia.Events:<Nazwa>`.
+  - Kolejki konsumentów nazywa formatter kebab-case z prefiksem usługi konsumującej, np. konsument
+    `ApplicationSubmittedConsumer` w usłudze z prefiksem `<usługa>` czyta z kolejki
+    `<usługa>-application-submitted`.
+  - Treść jest w kopercie MassTransit (`application/vnd.masstransit+json`): pola `messageId`,
+    `messageType`, `sentTime` itd., a dane zdarzenia w polu `message` (nazwy pól w camelCase).
+  - Daty z godziną w ISO 8601 w UTC.
+  - Zdarzenia są wysyłane po zapisie w bazie danych.
+$defs:
+  ApplicationSubmitted:
+    title: ApplicationSubmitted
+    description: |
+      Kandydat złożył aplikację na opublikowane ogłoszenie (`POST /applications`). Wysyłane raz
+      na każdą zapisaną aplikację; kolejna aplikacja tego samego kandydata na to samo ogłoszenie
+      to osobne zdarzenie z nowym `applicationId`. Etap nowej aplikacji to zawsze `new`.
+    x-message-type: urn:message:Ofertownia.Events:ApplicationSubmitted
+    x-rabbitmq-exchange: Ofertownia.Events:ApplicationSubmitted
+    type: object
+    required: [applicationId, candidateId, offerId, employerId, source, submittedAt]
+    properties:
+      applicationId:
+        type: integer
+        format: int32
+      candidateId:
+        type: integer
+        format: int32
+      offerId:
+        type: integer
+        format: int32
+      employerId:
+        type: integer
+        format: int32
+        description: Pracodawca, do którego należało ogłoszenie w chwili złożenia aplikacji.
+      source:
+        type: string
+        enum: [list, search, direct]
+        description: Skąd kandydat trafił do ogłoszenia.
+      submittedAt:
+        type: string
+        format: date-time
+    examples:
+      - applicationId: 50001
+        candidateId: 2001
+        offerId: 101
+        employerId: 1
+        source: list
+        submittedAt: '2026-11-20T10:00:00+00:00'
+
+  ApplicationStageChanged:
+    title: ApplicationStageChanged
+    description: |
+      Osoba pracodawcy zmieniła etap aplikacji (`PUT /employer/applications/{id}/stage`).
+      Wysyłane tylko wtedy, gdy etap rzeczywiście się zmienił: wywołanie z etapem takim samym jak
+      obecny nie zapisuje historii i nie wysyła zdarzenia. Zdarzenie zawiera etap przed zmianą
+      (`fromStage`) i po niej (`toStage`). Odrzucenie aplikacji to zmiana na `rejected`.
+    x-message-type: urn:message:Ofertownia.Events:ApplicationStageChanged
+    x-rabbitmq-exchange: Ofertownia.Events:ApplicationStageChanged
+    type: object
+    required: [applicationId, candidateId, offerId, employerId, fromStage, toStage, changedAt]
+    properties:
+      applicationId:
+        type: integer
+        format: int32
+      candidateId:
+        type: integer
+        format: int32
+      offerId:
+        type: integer
+        format: int32
+      employerId:
+        type: integer
+        format: int32
+      fromStage:
+        $ref: '#/$defs/Stage'
+        description: Etap przed zmianą.
+      toStage:
+        $ref: '#/$defs/Stage'
+        description: Etap po zmianie, zawsze inny niż `fromStage`.
+      changedAt:
+        type: string
+        format: date-time
+    examples:
+      - applicationId: 30001
+        candidateId: 2001
+        offerId: 101
+        employerId: 1
+        fromStage: in_review
+        toStage: interview
+        changedAt: '2026-11-20T10:00:00+00:00'
+
+  Stage:
+    title: Stage
+    description: Etap rekrutacji.
+    type: string
+    enum: [new, in_review, interview, offer, hired, rejected]

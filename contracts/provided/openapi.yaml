@@ -1,0 +1,669 @@
+openapi: 3.1.0
+info:
+  title: Ofertownia – usługa aplikacji
+  version: 1.0.0
+  description: |
+    Aplikacje kandydatów na ogłoszenia, etapy rekrutacji i oceny nadawane przez pracodawcę oraz
+    wyświetlenia formularza aplikacji.
+
+    - Kandydata wskazuje nagłówek demo `X-Demo-Candidate-Id`, osobę pracodawcy nagłówki
+      `X-Demo-Employer-Id` i `X-Demo-User-Id`. Nie ma prawdziwego logowania: nagłówki ustawia warstwa
+      serwerowa aplikacji webowej, a usługa im ufa. Brak nagłówka albo wartość, która nie jest liczbą, daje 401.
+    - Aplikacja albo ogłoszenie innego pracodawcy zwraca 404, tak samo jak zasób, który nie istnieje.
+    - Przy złożeniu aplikacji usługa zapisuje identyfikator pracodawcy z ogłoszenia (`employerId`),
+      więc sprawdzenie właściciela pojedynczej aplikacji nie woła usługi ogłoszeń.
+    - Błędy mają format RFC 9457 (`application/problem+json`) z polskim tytułem.
+    - JSON: nazwy pól w camelCase, pola z wartością `null` są zawsze obecne, daty z godziną w ISO 8601 w UTC.
+servers:
+  - url: http://localhost:5102
+    description: Lokalnie (port usługi na hoście)
+tags:
+  - name: Kandydat
+    description: Formularz aplikacji, złożenie aplikacji i lista aplikacji kandydata.
+  - name: Pracodawca
+    description: Aplikacje na ogłoszenia pracodawcy z nagłówków demo.
+  - name: Techniczne
+
+paths:
+  /health:
+    get:
+      tags: [Techniczne]
+      operationId: getHealth
+      summary: Stan usługi
+      description: 200, gdy baza danych odpowiada, w przeciwnym razie 503.
+      responses:
+        '200':
+          description: Usługa i baza działają.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        '503':
+          description: Baza danych nie odpowiada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: unavailable
+
+  /offers/{offerId}/form-views:
+    post:
+      tags: [Kandydat]
+      operationId: recordFormView
+      summary: Zapis wyświetlenia formularza aplikacji
+      description: |
+        Zapisuje jedno otwarcie formularza aplikacji z czasem serwera i źródłem, z którego kandydat trafił
+        do ogłoszenia. Nagłówek kandydata nie jest wymagany; jeśli jest i zawiera liczbę, zapisujemy
+        identyfikator kandydata.
+      parameters:
+        - $ref: '#/components/parameters/OfferId'
+        - name: X-Demo-Candidate-Id
+          in: header
+          required: false
+          description: Identyfikator kandydata demo, jeśli kandydat jest znany.
+          schema:
+            type: integer
+            format: int32
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FormViewInput'
+            example:
+              source: list
+      responses:
+        '204':
+          description: Wyświetlenie zapisane.
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+
+  /applications:
+    post:
+      tags: [Kandydat]
+      operationId: submitApplication
+      summary: Złożenie aplikacji
+      description: |
+        - `consentCurrentRecruitment` musi być `true`, inaczej 400 z komunikatem
+          „Zgoda na udział w rekrutacji jest wymagana.”
+        - List motywacyjny może być pusty, najwyżej 4000 znaków.
+        - Usługa sprawdza ogłoszenie w usłudze ogłoszeń (`GET /internal/offers/{id}`): nieistniejące daje 404,
+          ogłoszenie, które nie przyjmuje aplikacji (status inny niż `published`), daje 409.
+        - Aplikacja dostaje etap `new` i identyfikator pracodawcy z ogłoszenia. Po zapisie usługa publikuje
+          zdarzenie `ApplicationSubmitted` (patrz `events.yaml`).
+        - Kandydat może aplikować na to samo ogłoszenie więcej niż raz; każde zgłoszenie to osobna aplikacja.
+      parameters:
+        - $ref: '#/components/parameters/DemoCandidateId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationInput'
+      responses:
+        '201':
+          description: Aplikacja przyjęta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmittedApplication'
+              example:
+                id: 50001
+                offerId: 101
+                stage: new
+                submittedAt: '2026-11-20T10:00:00+00:00'
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Ogłoszenie nie przyjmuje już aplikacji.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.10
+                title: Konflikt
+                status: 409
+                detail: Ogłoszenie nie przyjmuje już aplikacji.
+
+  /candidate/applications:
+    get:
+      tags: [Kandydat]
+      operationId: listCandidateApplications
+      summary: Aplikacje kandydata
+      description: Aplikacje kandydata z nagłówka, od najnowszej (`submittedAt` malejąco).
+      parameters:
+        - $ref: '#/components/parameters/DemoCandidateId'
+      responses:
+        '200':
+          description: Lista aplikacji.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateApplicationList'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+
+  /employer/offers/{offerId}/applications:
+    parameters:
+      - $ref: '#/components/parameters/OfferId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    get:
+      tags: [Pracodawca]
+      operationId: listOfferApplications
+      summary: Aplikacje na ogłoszenie pracodawcy
+      description: |
+        - Właściciela ogłoszenia usługa sprawdza w usłudze ogłoszeń (`GET /internal/offers/{id}`).
+          Ogłoszenie innego pracodawcy albo nieistniejące: 404 „Nie znaleziono ogłoszenia.”
+        - Podsumowania kandydatów pobiera jednym wywołaniem dla całej listy
+          (`POST /internal/candidates/summaries` w usłudze kandydatów).
+        - Aplikacje od najnowszej (`submittedAt` malejąco). Bez stronicowania.
+      parameters:
+        - name: stage
+          in: query
+          description: Tylko aplikacje w tym etapie. Pusty parametr jest ignorowany.
+          schema:
+            $ref: '#/components/schemas/Stage'
+      responses:
+        '200':
+          description: Aplikacje na ogłoszenie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferApplications'
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /employer/applications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    get:
+      tags: [Pracodawca]
+      operationId: getApplication
+      summary: Szczegóły aplikacji
+      description: |
+        Aplikacja z listem motywacyjnym, podsumowaniem kandydata (jedno wywołanie
+        `GET /internal/candidates/{id}/summary`) i historią etapów od najstarszej zmiany.
+        Aplikacja innego pracodawcy: 404.
+      responses:
+        '200':
+          description: Aplikacja z historią etapów.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationDetails'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /employer/applications/{id}/viewed:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    post:
+      tags: [Pracodawca]
+      operationId: markApplicationViewed
+      summary: Oznaczenie aplikacji jako otwartej
+      description: |
+        Ustawia `viewedAt` na teraz, jeśli aplikacja nie była jeszcze otwarta. Kolejne wywołania nie zmieniają
+        pierwszej daty otwarcia. Aplikacja innego pracodawcy: 404.
+      responses:
+        '204':
+          description: Zapisane.
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /employer/applications/{id}/stage:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    put:
+      tags: [Pracodawca]
+      operationId: changeApplicationStage
+      summary: Zmiana etapu aplikacji
+      description: |
+        - Etap taki sam jak obecny: 200 z `changed: false`, bez wpisu w historii i bez zdarzenia.
+        - Inny etap: zmiana etapu, wpis w historii z identyfikatorem osoby z nagłówka `X-Demo-User-Id`
+          i zdarzenie `ApplicationStageChanged` z etapem przed zmianą i po niej (patrz `events.yaml`);
+          200 z `changed: true`.
+        - Odrzucenie aplikacji to zmiana etapu na `rejected`.
+        - Nieznany etap: 400. Aplikacja innego pracodawcy: 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageInput'
+            example:
+              stage: interview
+      responses:
+        '200':
+          description: Etap po wywołaniu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageChangeResult'
+              example:
+                id: 30001
+                stage: interview
+                changed: true
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /employer/applications/{id}/rating:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    put:
+      tags: [Pracodawca]
+      operationId: rateApplication
+      summary: Ocena aplikacji
+      description: |
+        Ocena od 1 do 5; inna wartość albo jej brak daje 400. Aplikacja innego pracodawcy: 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RatingInput'
+            example:
+              rating: 4
+      responses:
+        '200':
+          description: Zapisana ocena.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatingResult'
+              example:
+                id: 30001
+                rating: 4
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      description: Identyfikator ogłoszenia.
+      schema:
+        type: integer
+        format: int32
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      description: Identyfikator aplikacji.
+      schema:
+        type: integer
+        format: int32
+    DemoCandidateId:
+      name: X-Demo-Candidate-Id
+      in: header
+      required: true
+      description: Identyfikator kandydata (użytkownik demo, bez logowania).
+      schema:
+        type: integer
+        format: int32
+      example: 2001
+    DemoEmployerId:
+      name: X-Demo-Employer-Id
+      in: header
+      required: true
+      description: Identyfikator pracodawcy (użytkownik demo, bez logowania).
+      schema:
+        type: integer
+        format: int32
+      example: 1
+    DemoUserId:
+      name: X-Demo-User-Id
+      in: header
+      required: true
+      description: Identyfikator osoby pracodawcy (`employerId * 10 + n`).
+      schema:
+        type: integer
+        format: int32
+      example: 11
+
+  responses:
+    ValidationProblem:
+      description: Nieprawidłowe dane. Komunikaty po polsku, pogrupowane po nazwie pola.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+            title: Nieprawidłowe dane
+            status: 400
+            errors:
+              consentCurrentRecruitment:
+                - Zgoda na udział w rekrutacji jest wymagana.
+    MissingDemoUser:
+      description: Brak nagłówków użytkownika demo albo nie są liczbami.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+            title: Brak użytkownika demo
+            status: 401
+            detail: Wymagany jest nagłówek X-Demo-Candidate-Id z identyfikatorem liczbowym.
+    NotFound:
+      description: Nie znaleziono (także aplikacja albo ogłoszenie innego pracodawcy).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+            title: Nie znaleziono
+            status: 404
+            detail: Nie znaleziono aplikacji.
+
+  schemas:
+    Stage:
+      type: string
+      description: Etap rekrutacji.
+      enum: [new, in_review, interview, offer, hired, rejected]
+    Source:
+      type: string
+      description: Skąd kandydat trafił do ogłoszenia (z listy, z wyszukiwania po słowie albo z bezpośredniego linku).
+      enum: [list, search, direct]
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+
+    FormViewInput:
+      type: object
+      required: [source]
+      properties:
+        source:
+          $ref: '#/components/schemas/Source'
+
+    ApplicationInput:
+      type: object
+      required: [offerId, source, coverLetter, consentCurrentRecruitment]
+      properties:
+        offerId:
+          type: integer
+          format: int32
+        source:
+          $ref: '#/components/schemas/Source'
+        coverLetter:
+          type: string
+          maxLength: 4000
+          description: List motywacyjny, może być pusty.
+        consentCurrentRecruitment:
+          type: boolean
+          description: Zgoda na udział w tej rekrutacji. Musi być `true`.
+      example:
+        offerId: 101
+        source: list
+        coverLetter: Dzień dobry, przesyłam zgłoszenie na stanowisko Programista .NET.
+        consentCurrentRecruitment: true
+
+    SubmittedApplication:
+      type: object
+      required: [id, offerId, stage, submittedAt]
+      properties:
+        id:
+          type: integer
+          format: int32
+        offerId:
+          type: integer
+          format: int32
+        stage:
+          $ref: '#/components/schemas/Stage'
+        submittedAt:
+          type: string
+          format: date-time
+
+    CandidateApplicationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateApplication'
+
+    CandidateApplication:
+      type: object
+      required: [id, offerId, stage, submittedAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int32
+        offerId:
+          type: integer
+          format: int32
+        stage:
+          $ref: '#/components/schemas/Stage'
+        submittedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Ostatnia zmiana aplikacji (złożenie, otwarcie przez pracodawcę, etap albo ocena).
+
+    CandidateSummary:
+      type: object
+      description: |
+        Podsumowanie kandydata z usługi kandydatów. Profil zanonimizowany ma `displayName`
+        „Kandydat zanonimizowany” i `city: null`. Gdy usługa kandydatów nie zna kandydata,
+        `displayName` to „Kandydat <id>”, `city` jest `null`, a `anonymized` `false`.
+      required: [id, displayName, city, anonymized]
+      properties:
+        id:
+          type: integer
+          format: int32
+        displayName:
+          type: string
+        city:
+          type: [string, 'null']
+        anonymized:
+          type: boolean
+
+    OfferApplications:
+      type: object
+      required: [offerId, items]
+      properties:
+        offerId:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferApplicationItem'
+
+    OfferApplicationItem:
+      type: object
+      required: [id, candidate, submittedAt, source, stage, rating, viewed]
+      properties:
+        id:
+          type: integer
+          format: int32
+        candidate:
+          $ref: '#/components/schemas/CandidateSummary'
+        submittedAt:
+          type: string
+          format: date-time
+        source:
+          $ref: '#/components/schemas/Source'
+        stage:
+          $ref: '#/components/schemas/Stage'
+        rating:
+          type: [integer, 'null']
+          format: int32
+          minimum: 1
+          maximum: 5
+        viewed:
+          type: boolean
+          description: Czy ktoś z firmy otworzył już aplikację (`viewedAt` jest ustawione).
+
+    ApplicationDetails:
+      type: object
+      required: [id, offerId, candidate, coverLetter, source, stage, rating, submittedAt, viewedAt, stageHistory]
+      properties:
+        id:
+          type: integer
+          format: int32
+        offerId:
+          type: integer
+          format: int32
+        candidate:
+          $ref: '#/components/schemas/CandidateSummary'
+        coverLetter:
+          type: string
+        source:
+          $ref: '#/components/schemas/Source'
+        stage:
+          $ref: '#/components/schemas/Stage'
+        rating:
+          type: [integer, 'null']
+          format: int32
+          minimum: 1
+          maximum: 5
+        submittedAt:
+          type: string
+          format: date-time
+        viewedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Pierwsze otwarcie aplikacji przez kogoś z firmy.
+        stageHistory:
+          type: array
+          description: Zmiany etapu od najstarszej.
+          items:
+            $ref: '#/components/schemas/StageHistoryEntry'
+
+    StageHistoryEntry:
+      type: object
+      required: [fromStage, toStage, changedByUserId, changedAt]
+      properties:
+        fromStage:
+          $ref: '#/components/schemas/Stage'
+        toStage:
+          $ref: '#/components/schemas/Stage'
+        changedByUserId:
+          type: [integer, 'null']
+          format: int32
+          description: Osoba pracodawcy, która zmieniła etap.
+        changedAt:
+          type: string
+          format: date-time
+
+    StageInput:
+      type: object
+      required: [stage]
+      properties:
+        stage:
+          $ref: '#/components/schemas/Stage'
+
+    StageChangeResult:
+      type: object
+      required: [id, stage, changed]
+      properties:
+        id:
+          type: integer
+          format: int32
+        stage:
+          $ref: '#/components/schemas/Stage'
+        changed:
+          type: boolean
+          description: '`false`, gdy etap był już taki sam.'
+
+    RatingInput:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+
+    RatingResult:
+      type: object
+      required: [id, rating]
+      properties:
+        id:
+          type: integer
+          format: int32
+        rating:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+
+    ProblemDetails:
+      type: object
+      description: Błąd w formacie RFC 9457.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
+
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Komunikaty po polsku dla pól w camelCase.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
