@@ -123,6 +123,8 @@ porcie 8080 i zawiera katalog `seed/`. Workflow `.github/workflows/images.yml` b
 - `contracts/provided/openapi.yaml`: HTTP API tej usługi (OpenAPI 3.1).
 - `contracts/provided/events.yaml`: zdarzenia `ApplicationSubmitted` i `ApplicationStageChanged`
   (JSON Schema) z opisem nazw w RabbitMQ i MassTransit.
+- `contracts/provided/statistics.yaml`: kontrakt statystyk ogłoszenia uzgodniony z zespołem panelu
+  pracodawcy.
 - `contracts/consumed/offers/openapi.yaml`: kopia kontraktu usługi ogłoszeń
   (używamy `GET /internal/offers/{id}`).
 - `contracts/consumed/candidates/openapi.yaml`: kopia kontraktu usługi kandydatów

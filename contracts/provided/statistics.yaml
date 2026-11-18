@@ -1,0 +1,236 @@
+openapi: 3.1.0
+info:
+  title: Ofertownia – statystyki ogłoszeń
+  version: 1.0.0
+  description: Kontrakt statystyk ogłoszenia uzgodniony z zespołem panelu pracodawcy.
+servers:
+  - url: http://localhost:5102
+    description: Lokalnie (port usługi na hoście)
+tags:
+  - name: Pracodawca
+
+paths:
+  /employer/stats/offers:
+    parameters:
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    get:
+      tags: [Pracodawca]
+      operationId: listOfferStats
+      summary: Podsumowanie ogłoszeń pracodawcy
+      description: |
+        Jedna pozycja na każde ogłoszenie pracodawcy z nagłówka, które ma co najmniej jedną aplikację.
+        Ogłoszenia bez aplikacji nie występują na liście.
+      responses:
+        '200':
+          description: Podsumowanie ogłoszeń.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferStatsList'
+              example:
+                items:
+                  - offerId: 101
+                    candidates: 42
+                    toReview: 7
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+
+  /employer/offers/{offerId}/stats:
+    parameters:
+      - $ref: '#/components/parameters/OfferId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    get:
+      tags: [Pracodawca]
+      operationId: getOfferStats
+      summary: Statystyki jednego ogłoszenia
+      description: |
+        Liczby dla jednego ogłoszenia pracodawcy z nagłówka. Ogłoszenie innego pracodawcy albo
+        nieistniejące: 404, tak samo w obu przypadkach.
+      responses:
+        '200':
+          description: Statystyki ogłoszenia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferStats'
+              example:
+                offerId: 101
+                applications: 45
+                candidates: 42
+                toReview: 7
+                formViews:
+                  total: 180
+                  bySource:
+                    list: 90
+                    search: 60
+                    direct: 30
+                applicationsBySource:
+                  list: 20
+                  search: 15
+                  direct: 10
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      description: Identyfikator ogłoszenia.
+      schema:
+        type: integer
+        format: int32
+    DemoEmployerId:
+      name: X-Demo-Employer-Id
+      in: header
+      required: true
+      description: Identyfikator pracodawcy (użytkownik demo, bez logowania).
+      schema:
+        type: integer
+        format: int32
+      example: 1
+    DemoUserId:
+      name: X-Demo-User-Id
+      in: header
+      required: true
+      description: Identyfikator osoby pracodawcy (`employerId * 10 + n`).
+      schema:
+        type: integer
+        format: int32
+      example: 11
+
+  responses:
+    MissingDemoUser:
+      description: Brak nagłówków użytkownika demo albo nie są liczbami.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+            title: Brak użytkownika demo
+            status: 401
+            detail: Wymagane są nagłówki X-Demo-Employer-Id i X-Demo-User-Id z identyfikatorami liczbowymi.
+    NotFound:
+      description: Ogłoszenie innego pracodawcy albo nieistniejące.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+            title: Nie znaleziono
+            status: 404
+            detail: Nie znaleziono ogłoszenia.
+
+  schemas:
+    SourceCounts:
+      type: object
+      description: |
+        Liczby według źródła, z którego kandydat trafił do ogłoszenia: z listy (`list`), z wyszukiwania
+        po słowie (`search`) albo z bezpośredniego linku (`direct`). Źródło bez zdarzeń ma wartość 0.
+      required: [list, search, direct]
+      properties:
+        list:
+          type: integer
+          format: int32
+          minimum: 0
+        search:
+          type: integer
+          format: int32
+          minimum: 0
+        direct:
+          type: integer
+          format: int32
+          minimum: 0
+
+    OfferStatsList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferStatsSummary'
+
+    OfferStatsSummary:
+      type: object
+      required: [offerId, candidates, toReview]
+      properties:
+        offerId:
+          type: integer
+          format: int32
+        candidates:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Liczba różnych kandydatów, którzy aplikowali na ogłoszenie.
+        toReview:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Aplikacje, których nikt z firmy jeszcze nie otworzył i które nie są odrzucone.
+
+    OfferStats:
+      type: object
+      required: [offerId, applications, candidates, toReview, formViews, applicationsBySource]
+      properties:
+        offerId:
+          type: integer
+          format: int32
+        applications:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            Liczba aplikacji. Aplikacja to jedno zgłoszenie; kandydat, który aplikował dwa razy,
+            to dwie aplikacje.
+        candidates:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Liczba różnych kandydatów, którzy aplikowali na ogłoszenie.
+        toReview:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Aplikacje, których nikt z firmy jeszcze nie otworzył i które nie są odrzucone.
+        formViews:
+          type: object
+          description: Wyświetlenia formularza aplikacji tego ogłoszenia.
+          required: [total, bySource]
+          properties:
+            total:
+              type: integer
+              format: int32
+              minimum: 0
+            bySource:
+              $ref: '#/components/schemas/SourceCounts'
+        applicationsBySource:
+          description: Aplikacje według źródła.
+          $ref: '#/components/schemas/SourceCounts'
+
+    ProblemDetails:
+      type: object
+      description: Błąd w formacie RFC 9457.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
