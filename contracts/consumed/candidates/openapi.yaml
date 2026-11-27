@@ -119,7 +119,7 @@ paths:
       description: |
         Zawsze oba rodzaje zgód, w kolejności `current_recruitment`, `future_recruitment`.
         Rodzaj zgody, którego kandydat nigdy nie ustawiał, ma `granted: false` i `changedAt: null`.
-        Profil zanonimizowany albo nieistniejący: 404.
+        Dla profilu zanonimizowanego zwraca zapisany stan zgód. Kandydat, który nie istnieje: 404.
       responses:
         '200':
           description: Zgody kandydata.
