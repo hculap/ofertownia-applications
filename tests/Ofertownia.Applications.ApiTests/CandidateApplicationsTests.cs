@@ -17,6 +17,7 @@ public sealed class CandidateApplicationsTests : ApiTestBase
         var response = await Api.AsCandidate(2005).SubmitApplicationAsync(ValidRequest());
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(response.Headers.Location, Is.Null);
         var submitted = await response.ReadJsonAsync<SubmittedApplication>();
         Assert.That(submitted, Is.EqualTo(new SubmittedApplication
         {

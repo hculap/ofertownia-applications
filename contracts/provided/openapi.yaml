@@ -105,7 +105,9 @@ paths:
               $ref: '#/components/schemas/ApplicationInput'
       responses:
         '201':
-          description: Aplikacja przyjęta.
+          description: |
+            Aplikacja przyjęta. Odpowiedź nie ma nagłówka `Location`: kandydat nie ma osobnego adresu
+            pojedynczej aplikacji, swoje aplikacje widzi w `GET /candidate/applications`.
           content:
             application/json:
               schema:
