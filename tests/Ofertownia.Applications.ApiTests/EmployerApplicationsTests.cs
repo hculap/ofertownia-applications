@@ -68,6 +68,27 @@ public sealed class EmployerApplicationsTests : ApiTestBase
     }
 
     [Test]
+    public async Task List_fetches_candidate_summaries_in_batches_of_at_most_500_ids()
+    {
+        OffersApi.GivenOffer(101);
+        var candidateIds = Enumerable.Range(2001, 501).ToArray();
+        foreach (var candidateId in candidateIds)
+        {
+            CandidatesApi.GivenCandidate(candidateId);
+            await Applications.GivenApplicationAsync(candidateId: candidateId);
+        }
+
+        var response = await Api.ListOfferApplicationsAsync(101);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var list = await response.ReadJsonAsync<OfferApplicationListResponse>();
+        Assert.That(list.Items.Select(item => item.Candidate.Id), Is.EquivalentTo(candidateIds));
+        Assert.That(list.Items.Select(item => item.Candidate.DisplayName), Has.All.EqualTo("Anna Kowalska"));
+        Assert.That(CandidatesApi.SummaryBatches.Select(batch => batch.Length), Is.EqualTo(new[] { 500, 1 }));
+        Assert.That(CandidatesApi.SummaryBatches.SelectMany(batch => batch), Is.EquivalentTo(candidateIds));
+    }
+
+    [Test]
     public async Task List_shows_anonymized_candidate_as_returned_by_candidates_service()
     {
         OffersApi.GivenOffer(101);

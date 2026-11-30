@@ -10,6 +10,9 @@ namespace Ofertownia.Applications.ApiTests.Infrastructure;
 /// </summary>
 public sealed class FakeCandidatesApi
 {
+    /// <summary>Like the candidates service: more ids in one batch call give 400.</summary>
+    private const int MaxIdsPerBatch = 500;
+
     private readonly StubHttpHandler _http;
     private readonly Dictionary<int, CandidateSummaryBody> _candidates = new();
 
@@ -20,7 +23,9 @@ public sealed class FakeCandidatesApi
         {
             var body = JsonSerializer.Deserialize<SummariesRequestBody>(request.Content!.ReadAsStream(), JsonSerializerOptions.Web)!;
             SummaryBatches.Add(body.Ids);
-            return Json(new { items = body.Ids.Where(_candidates.ContainsKey).Select(id => _candidates[id]) });
+            return body.Ids.Length > MaxIdsPerBatch
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest)
+                : Json(new { items = body.Ids.Where(_candidates.ContainsKey).Select(id => _candidates[id]) });
         });
     }
 

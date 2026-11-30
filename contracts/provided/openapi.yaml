@@ -165,8 +165,9 @@ paths:
       description: |
         - Właściciela ogłoszenia usługa sprawdza w usłudze ogłoszeń (`GET /internal/offers/{id}`).
           Ogłoszenie innego pracodawcy albo nieistniejące: 404 „Nie znaleziono ogłoszenia.”
-        - Podsumowania kandydatów pobiera jednym wywołaniem dla całej listy
-          (`POST /internal/candidates/summaries` w usłudze kandydatów).
+        - Podsumowania kandydatów pobiera zbiorczo (`POST /internal/candidates/summaries` w usłudze
+          kandydatów): jedno wywołanie na każde 500 różnych kandydatów, bo tyle usługa kandydatów
+          przyjmuje naraz. Zwykle wystarcza jedno wywołanie dla całej listy.
         - Aplikacje od najnowszej (`submittedAt` malejąco). Bez stronicowania.
       parameters:
         - name: stage
