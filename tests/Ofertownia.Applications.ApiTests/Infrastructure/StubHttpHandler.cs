@@ -3,8 +3,8 @@ using System.Net;
 namespace Ofertownia.Applications.ApiTests.Infrastructure;
 
 /// <summary>
-/// Replaces another service in tests: answers requests by method and path. Routes that were not set up
-/// return 404, exactly like a missing resource on the real service.
+/// Replaces another service in tests: answers configured <c>METHOD /path</c> routes and records every
+/// request. Routes that were not set up return 404, exactly like a missing resource on the real service.
 /// </summary>
 public sealed class StubHttpHandler : HttpMessageHandler
 {
@@ -18,11 +18,16 @@ public sealed class StubHttpHandler : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Requests.Add(request);
         if (request.Content is not null)
         {
             // Buffered, so a route can read the body synchronously (request.Content.ReadAsStream()).
             await request.Content.LoadIntoBufferAsync(cancellationToken);
+        }
+
+        // Message consumers can call the stub from several threads at once.
+        lock (Requests)
+        {
+            Requests.Add(request);
         }
 
         return _routes.TryGetValue($"{request.Method} {request.RequestUri!.AbsolutePath}", out var respond)
