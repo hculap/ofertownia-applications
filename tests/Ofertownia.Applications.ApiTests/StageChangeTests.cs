@@ -37,9 +37,13 @@ public sealed class StageChangeTests : ApiTestBase
     public async Task Changing_stage_publishes_ApplicationStageChanged_with_stage_before_and_after()
     {
         var id = await Applications.GivenApplicationAsync(offerId: 107, employerId: 1, candidateId: 2010, stage: "offer");
+        // Finer than the microseconds the database keeps, so the event must carry the stored time.
+        Time.Advance(TimeSpan.FromTicks(1_234_567));
 
         await Api.ChangeStageAsync(id, "hired");
 
+        var history = (await Applications.StageChangesOfAsync(id)).Single();
+        Assert.That(history.ChangedAt, Is.EqualTo(Time.GetUtcNow()).Within(TimeSpan.FromMicroseconds(1)));
         Assert.That(PublishedStageChangedEvents(), Is.EqualTo(new[]
         {
             new ApplicationStageChanged
@@ -50,7 +54,7 @@ public sealed class StageChangeTests : ApiTestBase
                 EmployerId = 1,
                 FromStage = "offer",
                 ToStage = "hired",
-                ChangedAt = Time.GetUtcNow(),
+                ChangedAt = history.ChangedAt,
             },
         }));
     }

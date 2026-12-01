@@ -151,9 +151,9 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
             return null;
         }
 
-        var change = new StageChange(current.Id, current.CandidateId, current.OfferId, current.EmployerId,
-            FromStage: current.Stage, ToStage: toStage, Changed: current.Stage != toStage, ChangedAt: now);
-        if (change.Changed)
+        var changed = current.Stage != toStage;
+        var changedAt = now;
+        if (changed)
         {
             await connection.ExecuteAsync(new CommandDefinition(
                 "update applications set stage = @toStage, updated_at = @now where id = @id",
@@ -161,17 +161,21 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
                 transaction,
                 cancellationToken: cancellationToken));
 
-            await connection.ExecuteAsync(new CommandDefinition(
+            // The stored time (microseconds) goes into the event, so it matches the history row exactly.
+            var history = await connection.QuerySingleAsync<StageChangeRow>(new CommandDefinition(
                 """
                 insert into stage_changes (application_id, from_stage, to_stage, changed_by_user_id, changed_at)
                 values (@id, @fromStage, @toStage, @changedByUserId, @now)
+                returning from_stage, to_stage, changed_by_user_id, changed_at
                 """,
                 new { id, fromStage = current.Stage, toStage, changedByUserId, now },
                 transaction,
                 cancellationToken: cancellationToken));
+            changedAt = history.ChangedAt;
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return change;
+        return new StageChange(current.Id, current.CandidateId, current.OfferId, current.EmployerId,
+            FromStage: current.Stage, ToStage: toStage, Changed: changed, ChangedAt: changedAt);
     }
 }
