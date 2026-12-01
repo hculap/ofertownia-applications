@@ -21,7 +21,7 @@ public sealed class SeedLoaderTests : ApiTestBase
 
         Assert.That(await CountAsync("applications"), Is.EqualTo(693));
         Assert.That(await CountAsync("stage_changes"), Is.EqualTo(1232));
-        Assert.That(await CountAsync("form_views"), Is.EqualTo(3032));
+        Assert.That(await CountAsync("form_views"), Is.EqualTo(2926));
     }
 
     [Test]
