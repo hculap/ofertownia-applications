@@ -70,6 +70,10 @@ public sealed class ApplicationsApiClient
         SendAsync(HttpMethod.Get,
             QueryHelpers.AddQueryString($"/employer/offers/{offerId}/applications", Query(("stage", stage))));
 
+    public Task<HttpResponseMessage> ChangeStageForOfferAsync(int offerId, IReadOnlyList<int>? applicationIds, string? stage) =>
+        SendAsync(HttpMethod.Post, $"/employer/offers/{offerId}/applications/stage",
+            new BulkStageRequest { ApplicationIds = applicationIds, Stage = stage });
+
     private Task<HttpResponseMessage> SendAsync(HttpMethod method, string uri, object? body = null)
     {
         var request = new HttpRequestMessage(method, uri);

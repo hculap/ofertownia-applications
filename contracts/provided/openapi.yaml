@@ -189,6 +189,55 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /employer/offers/{offerId}/applications/stage:
+    parameters:
+      - $ref: '#/components/parameters/OfferId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    post:
+      tags: [Pracodawca]
+      operationId: changeOfferApplicationsStage
+      summary: Zmiana etapu wielu aplikacji ogłoszenia naraz
+      description: |
+        - Masowo można przenieść tylko do etapów `in_review`, `interview` i `rejected`. Inny etap: 400.
+        - Od 1 do 100 aplikacji w jednym żądaniu, inaczej 400. Powtórzony identyfikator liczy się raz.
+        - Właściciela ogłoszenia usługa sprawdza tak jak przy liście aplikacji (`GET /internal/offers/{id}`
+          w usłudze ogłoszeń). Ogłoszenie innego pracodawcy albo nieistniejące: 404 „Nie znaleziono ogłoszenia.”
+        - Każda aplikacja z listy musi należeć do tego ogłoszenia. Jeśli którakolwiek nie należy albo nie
+          istnieje: 400 i nic się nie zmienia.
+        - Zmiana jest atomowa: zmieniają się wszystkie wskazane aplikacje albo żadna.
+        - Aplikacje, które już są w etapie docelowym, są pomijane: bez wpisu w historii i bez zdarzenia.
+        - Każda zmieniona aplikacja dostaje wpis w historii etapów z osobą z nagłówka `X-Demo-User-Id`
+          i zdarzenie `ApplicationStageChanged` (patrz `events.yaml`), tak jak przy zmianie pojedynczej.
+          Jeśli nikt z firmy jej jeszcze nie otworzył, zostaje oznaczona jako otwarta (`viewedAt`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkStageInput'
+            example:
+              applicationIds: [30003, 30005, 30006]
+              stage: rejected
+      responses:
+        '200':
+          description: Liczba zmienionych i pominiętych aplikacji.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkStageChangeResult'
+              example:
+                offerId: 101
+                stage: rejected
+                changed: 3
+                skipped: 0
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /employer/applications/{id}:
     parameters:
       - $ref: '#/components/parameters/ApplicationId'
@@ -613,6 +662,40 @@ components:
         changed:
           type: boolean
           description: '`false`, gdy etap był już taki sam.'
+
+    BulkStageInput:
+      type: object
+      required: [applicationIds, stage]
+      properties:
+        applicationIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: integer
+            format: int32
+        stage:
+          type: string
+          enum: [in_review, interview, rejected]
+          description: Etap docelowy. Masowo można przenieść tylko do tych trzech etapów.
+
+    BulkStageChangeResult:
+      type: object
+      required: [offerId, stage, changed, skipped]
+      properties:
+        offerId:
+          type: integer
+          format: int32
+        stage:
+          $ref: '#/components/schemas/Stage'
+        changed:
+          type: integer
+          format: int32
+          description: Aplikacje, którym zmienił się etap.
+        skipped:
+          type: integer
+          format: int32
+          description: Aplikacje, które już były w etapie docelowym.
 
     RatingInput:
       type: object

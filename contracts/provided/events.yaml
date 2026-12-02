@@ -59,7 +59,9 @@ $defs:
   ApplicationStageChanged:
     title: ApplicationStageChanged
     description: |
-      Osoba pracodawcy zmieniła etap aplikacji (`PUT /employer/applications/{id}/stage`).
+      Osoba pracodawcy zmieniła etap aplikacji (`PUT /employer/applications/{id}/stage`) albo etap
+      wielu aplikacji ogłoszenia naraz (`POST /employer/offers/{offerId}/applications/stage`, jedno
+      zdarzenie na każdą zmienioną aplikację).
       Wysyłane tylko wtedy, gdy etap rzeczywiście się zmienił: wywołanie z etapem takim samym jak
       obecny nie zapisuje historii i nie wysyła zdarzenia. Zdarzenie zawiera etap przed zmianą
       (`fromStage`) i po niej (`toStage`). Odrzucenie aplikacji to zmiana na `rejected`.

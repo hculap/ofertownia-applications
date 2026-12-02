@@ -128,6 +128,54 @@ public sealed class EmployerApplicationsHandler(
         return TypedResults.Ok(new StageChangeResponse { Id = id, Stage = change.ToStage, Changed = change.Changed });
     }
 
+    public async Task<IResult> ChangeStageForOfferAsync(
+        DemoEmployer employer, int offerId, BulkStageRequest request, CancellationToken cancellationToken)
+    {
+        if (!ApplicationStage.IsKnown(request.Stage))
+        {
+            return ApiProblems.Validation(ValidationErrors.For("stage", ApplicationStage.UnknownMessage));
+        }
+
+        if (request.ApplicationIds is not { Count: > 0 })
+        {
+            return ApiProblems.Validation(ValidationErrors.For("applicationIds", "Wskaż co najmniej jedną aplikację."));
+        }
+
+        var offer = await offers.GetOfferAsync(offerId, cancellationToken);
+        if (offer is null || offer.EmployerId != employer.EmployerId)
+        {
+            return ApiProblems.NotFound(OfferNotFound);
+        }
+
+        var changed = 0;
+        var skipped = 0;
+        foreach (var applicationId in request.ApplicationIds.Distinct())
+        {
+            var change = await MoveApplicationAsync(employer, offerId, applicationId, request.Stage!, cancellationToken);
+            if (change is null)
+            {
+                continue;
+            }
+
+            if (change.Changed)
+            {
+                changed++;
+            }
+            else
+            {
+                skipped++;
+            }
+        }
+
+        return TypedResults.Ok(new BulkStageChangeResponse
+        {
+            OfferId = offerId,
+            Stage = request.Stage!,
+            Changed = changed,
+            Skipped = skipped,
+        });
+    }
+
     public async Task<IResult> RateAsync(
         DemoEmployer employer, int id, RatingRequest request, CancellationToken cancellationToken)
     {
@@ -145,6 +193,41 @@ public sealed class EmployerApplicationsHandler(
         logger.LogInformation("Application {ApplicationId} rated {Rating} by employer {EmployerId}, user {UserId}",
             id, rating, employer.EmployerId, employer.UserId);
         return TypedResults.Ok(new RatingResponse { Id = id, Rating = rating });
+    }
+
+    private async Task<StageChange?> MoveApplicationAsync(
+        DemoEmployer employer, int offerId, int applicationId, string stage, CancellationToken cancellationToken)
+    {
+        var offer = await offers.GetOfferAsync(offerId, cancellationToken);
+        if (offer is null || offer.EmployerId != employer.EmployerId)
+        {
+            return null;
+        }
+
+        var change = await applications.MoveToStageAsync(
+            applicationId, stage, employer.UserId, time.GetUtcNow(), cancellationToken);
+        if (change is null)
+        {
+            return null;
+        }
+
+        await publishEndpoint.Publish(new ApplicationStageChanged
+        {
+            ApplicationId = change.ApplicationId,
+            CandidateId = change.CandidateId,
+            OfferId = change.OfferId,
+            EmployerId = change.EmployerId,
+            FromStage = change.FromStage,
+            ToStage = change.ToStage,
+            ChangedAt = change.ChangedAt,
+        }, cancellationToken);
+
+        var candidate = await candidates.GetSummaryAsync(change.CandidateId, cancellationToken)
+            ?? CandidateSummary.Unknown(change.CandidateId);
+        logger.LogInformation(
+            "Application {ApplicationId} of {CandidateName} moved from {FromStage} to {ToStage} by employer {EmployerId}, user {UserId}",
+            applicationId, candidate.DisplayName, change.FromStage, change.ToStage, employer.EmployerId, employer.UserId);
+        return change;
     }
 
     private static ApplicationCandidate ToCandidate(CandidateSummary summary) => new()

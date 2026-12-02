@@ -28,6 +28,7 @@ RabbitMQ (MassTransit 8).
 | GET | `/employer/offers/{offerId}/applications?stage=` | Aplikacje na ogłoszenie pracodawcy z podsumowaniem kandydata, od najnowszej |
 | GET | `/employer/applications/{id}` | Szczegóły aplikacji: kandydat, list motywacyjny, ocena, historia etapów |
 | POST | `/employer/applications/{id}/viewed` | Oznaczenie aplikacji jako otwartej (zapisuje czas pierwszego otwarcia) |
+| POST | `/employer/offers/{offerId}/applications/stage` | Zmiana etapu wielu aplikacji ogłoszenia naraz (najwyżej 100) |
 | PUT | `/employer/applications/{id}/stage` | Zmiana etapu aplikacji |
 | PUT | `/employer/applications/{id}/rating` | Ocena aplikacji od 1 do 5 |
 
