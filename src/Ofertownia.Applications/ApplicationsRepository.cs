@@ -57,6 +57,19 @@ public sealed class ApplicationsRepository(NpgsqlDataSource dataSource)
             cancellationToken: cancellationToken));
     }
 
+    /// <summary>
+    /// Whether the application exists and belongs to <paramref name="employerId"/>: the same check as
+    /// <see cref="FindForEmployerAsync"/>, without loading the row.
+    /// </summary>
+    public async Task<bool> ExistsForEmployerAsync(int employerId, int id, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "select exists (select 1 from applications where id = @id and employer_id = @employerId)",
+            new { id, employerId },
+            cancellationToken: cancellationToken));
+    }
+
     /// <summary>Stage history of an application, oldest change first.</summary>
     public async Task<IReadOnlyList<StageChangeRow>> ListStageChangesAsync(
         int applicationId, CancellationToken cancellationToken)

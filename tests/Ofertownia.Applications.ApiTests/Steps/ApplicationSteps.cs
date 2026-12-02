@@ -83,6 +83,13 @@ public sealed class ApplicationSteps(NpgsqlDataSource database, TimeProvider tim
             new { applicationId, fromStage, toStage, changedByUserId, changedAt });
     }
 
+    public async Task<int> CountNotesAsync(int applicationId)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return await connection.ExecuteScalarAsync<int>(
+            "select count(*) from application_notes where application_id = @applicationId", new { applicationId });
+    }
+
     public async Task<IReadOnlyList<StoredStageChange>> StageChangesOfAsync(int applicationId)
     {
         await using var connection = await database.OpenConnectionAsync();

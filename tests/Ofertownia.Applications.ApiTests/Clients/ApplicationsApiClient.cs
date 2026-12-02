@@ -97,6 +97,11 @@ public sealed class ApplicationsApiClient
     public Task<HttpResponseMessage> RateAsync(int id, int? rating) =>
         SendAsync(HttpMethod.Put, $"/employer/applications/{id}/rating", new RatingRequest { Rating = rating });
 
+    public Task<HttpResponseMessage> AddNoteAsync(int id, string? content) =>
+        SendAsync(HttpMethod.Post, $"/employer/applications/{id}/notes", new NoteRequest { Content = content });
+
+    public Task<HttpResponseMessage> ListNotesAsync(int id) => SendAsync(HttpMethod.Get, $"/employer/applications/{id}/notes");
+
     private static Dictionary<string, string?> Query(params (string Name, string? Value)[] parameters) =>
         parameters.Where(p => p.Value is not null).ToDictionary(p => p.Name, p => p.Value);
 

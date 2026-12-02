@@ -312,6 +312,64 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /employer/applications/{id}/notes:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DemoEmployerId'
+      - $ref: '#/components/parameters/DemoUserId'
+    get:
+      tags: [Pracodawca]
+      operationId: listApplicationNotes
+      summary: Notatki firmy przy aplikacji
+      description: |
+        Wewnętrzne notatki osób z firmy, od najnowszej (`createdAt` malejąco). Bez stronicowania, bo przy
+        jednej aplikacji jest ich zwykle kilka. Kandydat notatek nie widzi. Aplikacja innego pracodawcy: 404.
+      responses:
+        '200':
+          description: Notatki aplikacji.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationNotes'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Pracodawca]
+      operationId: addApplicationNote
+      summary: Dodanie notatki do aplikacji
+      description: |
+        - Treść po obcięciu białych znaków z obu końców ma od 1 do 1000 znaków i nie zawiera znaku NUL
+          (`\u0000`), inaczej 400. Zapisujemy treść po obcięciu.
+        - Autor to osoba z nagłówka `X-Demo-User-Id`, czas dodania to czas serwera.
+        - Notatka nie zmienia etapu ani `viewedAt` aplikacji i nie wysyła zdarzenia. Notatek nie edytujemy
+          i nie usuwamy.
+        - Aplikacja innego pracodawcy: 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteInput'
+            example:
+              content: Dzwoniłam, kandydatka oddzwoni w piątek.
+      responses:
+        '201':
+          description: |
+            Notatka zapisana. Odpowiedź nie ma nagłówka `Location`: notatki aplikacji zwraca
+            `GET /employer/applications/{id}/notes`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationNote'
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+        '401':
+          $ref: '#/components/responses/MissingDemoUser'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   parameters:
     OfferId:
@@ -636,6 +694,46 @@ components:
           format: int32
           minimum: 1
           maximum: 5
+
+    NoteInput:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: |
+            Treść notatki. Po obcięciu białych znaków (spacji, tabulatorów, nowych linii) z obu końców musi
+            mieć od 1 do 1000 znaków. Znak NUL (`\u0000`) jest niedozwolony.
+
+    ApplicationNote:
+      type: object
+      required: [id, content, authorUserId, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int32
+        content:
+          type: string
+        authorUserId:
+          type: integer
+          format: int32
+          description: Osoba pracodawcy, która dodała notatkę.
+        createdAt:
+          type: string
+          format: date-time
+
+    ApplicationNotes:
+      type: object
+      required: [applicationId, items]
+      properties:
+        applicationId:
+          type: integer
+          format: int32
+        items:
+          type: array
+          description: Notatki od najnowszej.
+          items:
+            $ref: '#/components/schemas/ApplicationNote'
 
     ProblemDetails:
       type: object

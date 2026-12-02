@@ -30,6 +30,8 @@ RabbitMQ (MassTransit 8).
 | POST | `/employer/applications/{id}/viewed` | Oznaczenie aplikacji jako otwartej (zapisuje czas pierwszego otwarcia) |
 | PUT | `/employer/applications/{id}/stage` | Zmiana etapu aplikacji |
 | PUT | `/employer/applications/{id}/rating` | Ocena aplikacji od 1 do 5 |
+| POST | `/employer/applications/{id}/notes` | Dodanie wewnętrznej notatki firmy do aplikacji |
+| GET | `/employer/applications/{id}/notes` | Notatki firmy przy aplikacji, od najnowszej |
 
 Endpointy kandydata (`/applications`, `/candidate/...`) wymagają nagłówka `X-Demo-Candidate-Id`,
 a endpointy `/employer/...` nagłówków `X-Demo-Employer-Id` i `X-Demo-User-Id` (bez prawdziwego

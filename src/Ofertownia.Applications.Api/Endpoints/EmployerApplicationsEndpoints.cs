@@ -30,6 +30,14 @@ public static class EmployerApplicationsEndpoints
             (int id, RatingRequest request, DemoEmployer employer, EmployerApplicationsHandler handler,
                 CancellationToken ct) => handler.RateAsync(employer, id, request, ct));
 
+        group.MapPost("/applications/{id:int}/notes",
+            (int id, NoteRequest request, DemoEmployer employer, ApplicationNotesHandler handler,
+                CancellationToken ct) => handler.AddAsync(employer, id, request, ct));
+
+        group.MapGet("/applications/{id:int}/notes",
+            (int id, DemoEmployer employer, ApplicationNotesHandler handler, CancellationToken ct) =>
+                handler.ListAsync(employer, id, ct));
+
         return app;
     }
 }

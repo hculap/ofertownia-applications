@@ -11,6 +11,7 @@ using Ofertownia.Applications;
 using Ofertownia.Applications.Candidates;
 using Ofertownia.Applications.Database;
 using Ofertownia.Applications.FormViews;
+using Ofertownia.Applications.Notes;
 using Ofertownia.Applications.Offers;
 using Ofertownia.Applications.Seeding;
 
@@ -62,6 +63,7 @@ builder.Services.AddHttpClient<CandidatesClient>((sp, client) =>
 
 builder.Services.AddSingleton<ApplicationsRepository>();
 builder.Services.AddSingleton<FormViewsRepository>();
+builder.Services.AddSingleton<ApplicationNotesRepository>();
 
 builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection(SeedOptions.SectionName));
 builder.Services.AddSingleton<SeedLoader>();
@@ -70,6 +72,7 @@ builder.Services.AddScoped<HealthHandler>();
 builder.Services.AddScoped<FormViewsHandler>();
 builder.Services.AddScoped<CandidateApplicationsHandler>();
 builder.Services.AddScoped<EmployerApplicationsHandler>();
+builder.Services.AddScoped<ApplicationNotesHandler>();
 
 var app = builder.Build();
 
