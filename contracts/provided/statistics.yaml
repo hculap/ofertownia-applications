@@ -60,16 +60,7 @@ paths:
                 applications: 45
                 candidates: 42
                 toReview: 7
-                formViews:
-                  total: 180
-                  bySource:
-                    list: 90
-                    search: 60
-                    direct: 30
-                applicationsBySource:
-                  list: 20
-                  search: 15
-                  direct: 10
+                formViews: 180
         '401':
           $ref: '#/components/responses/MissingDemoUser'
         '404':
@@ -129,26 +120,6 @@ components:
             detail: Nie znaleziono ogłoszenia.
 
   schemas:
-    SourceCounts:
-      type: object
-      description: |
-        Liczby według źródła, z którego kandydat trafił do ogłoszenia: z listy (`list`), z wyszukiwania
-        po słowie (`search`) albo z bezpośredniego linku (`direct`). Źródło bez zdarzeń ma wartość 0.
-      required: [list, search, direct]
-      properties:
-        list:
-          type: integer
-          format: int32
-          minimum: 0
-        search:
-          type: integer
-          format: int32
-          minimum: 0
-        direct:
-          type: integer
-          format: int32
-          minimum: 0
-
     OfferStatsList:
       type: object
       required: [items]
@@ -178,7 +149,7 @@ components:
 
     OfferStats:
       type: object
-      required: [offerId, applications, candidates, toReview, formViews, applicationsBySource]
+      required: [offerId, applications, candidates, toReview, formViews]
       properties:
         offerId:
           type: integer
@@ -201,19 +172,10 @@ components:
           minimum: 0
           description: Aplikacje, których nikt z firmy jeszcze nie otworzył i które nie są odrzucone.
         formViews:
-          type: object
-          description: Wyświetlenia formularza aplikacji tego ogłoszenia.
-          required: [total, bySource]
-          properties:
-            total:
-              type: integer
-              format: int32
-              minimum: 0
-            bySource:
-              $ref: '#/components/schemas/SourceCounts'
-        applicationsBySource:
-          description: Aplikacje według źródła.
-          $ref: '#/components/schemas/SourceCounts'
+          type: integer
+          format: int32
+          minimum: 0
+          description: Liczba wyświetleń formularza aplikacji tego ogłoszenia.
 
     ProblemDetails:
       type: object
